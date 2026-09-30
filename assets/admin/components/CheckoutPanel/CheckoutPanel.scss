@@ -1,0 +1,67 @@
+.tr-wc-settingsList {
+  margin: 0;
+
+  li:not(:first-child) {
+    margin-top: 16px;
+  }
+}
+
+.tr-wc-visualSection {
+  padding: 12px 0 4px;
+  border-top: 1px solid #e0e0e0;
+
+  &:first-child {
+    border-top: none;
+    padding-top: 0;
+  }
+}
+
+.tr-wc-visualSectionTitle {
+  font-size: 12px;
+  font-weight: 600;
+  text-transform: uppercase;
+  letter-spacing: 0.05em;
+  color: #757575;
+  margin: 0 0 10px;
+}
+
+.tr-wc-colorRow {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin-top: 10px;
+  flex-wrap: wrap;
+}
+
+.tr-wc-colorLabel {
+  font-size: 13px;
+  min-width: 160px;
+}
+
+.tr-wc-colorInputs {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+
+  input[type="color"] {
+    width: 36px;
+    height: 28px;
+    padding: 2px;
+    border: 1px solid #ccc;
+    border-radius: 3px;
+    cursor: pointer;
+  }
+}
+
+.tr-wc-colorText {
+  width: 76px;
+  font-family: monospace;
+  font-size: 13px;
+}
+
+.tr-wc-colorSave {
+  height: 28px;
+  line-height: 26px;
+  padding: 0 10px;
+  font-size: 12px;
+}

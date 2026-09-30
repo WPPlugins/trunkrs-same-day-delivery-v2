@@ -1,0 +1,149 @@
+.trwc-error {
+  padding: 0 !important;
+
+  &.indigo {
+    border-left-color: #201047;
+  }
+
+  .trwc-header {
+    display: flex;
+    align-items: center;
+    padding: 0 12px;
+    border-bottom: 1px solid #c3c4c7;
+
+    & > img {
+      width: 24px;
+      height: 32px;
+      margin-right: 6px;
+    }
+
+    & > h2 {
+      margin: 0;
+      font-size: 14px;
+    }
+  }
+
+  .trwc-content {
+    display: block;
+    padding: 6px 12px;
+  }
+}
+
+#trunkrs_wc_shipment_box {
+  .postbox-header {
+    h2 {
+      justify-content: flex-start;
+
+      .tr-wc-admin-small-logo {
+        margin-right: 8px;
+        width: 24px;
+        height: 24px;
+      }
+    }
+  }
+
+  .inside {
+    padding: 0;
+    margin: 0;
+
+    .tr-wc-parcel-header {
+      margin: 0;
+      padding: 8px 12px 0;
+      border-top: 1px solid #eee;
+      font-size: 13px;
+    }
+
+    .wc-tr-shipment-details {
+      margin: 0;
+      padding: 12px;
+
+      &.failed {
+        .tr-value {
+          text-decoration: line-through;
+        }
+      }
+
+      p {
+        margin: 0;
+      }
+
+      .tr-canceled {
+        color: #b32d2e;
+      }
+    }
+
+    .wc-tr-shipment-actions {
+      display: flex;
+      flex-direction: column;
+      gap: 6px;
+      margin: 0;
+      padding: 12px;
+      border-top: 1px solid #ddd;
+
+      .action-item {
+        display: block;
+        margin: 0;
+
+        &--labels {
+          display: flex;
+          gap: 6px;
+
+          a.button {
+            flex: 1;
+            justify-content: center;
+          }
+        }
+
+        &--danger {
+          margin-top: 2px;
+          padding-top: 8px;
+          border-top: 1px solid #f0f0f0;
+          text-align: center;
+        }
+
+        .button {
+          display: flex;
+          align-items: center;
+          justify-content: center;
+          width: 100%;
+          box-sizing: border-box;
+
+          span {
+            display: block;
+            height: 16px;
+            width: 16px;
+            margin-right: 4px;
+            font-size: 16px;
+          }
+        }
+
+        .cancel-shipment {
+          font-size: 12px;
+          color: #b32d2e;
+          text-decoration: none;
+
+          &:hover {
+            text-decoration: underline;
+            color: #a00;
+          }
+        }
+      }
+    }
+  }
+}
+
+// Trunkrs status badges in the WooCommerce order list (TRUNKRS_WC_OrderColumns).
+.tr-state-badge {
+  display: inline-block;
+  padding: 2px 8px;
+  border-radius: 10px;
+  font-size: 11px;
+  font-weight: 600;
+  white-space: nowrap;
+
+  &--green  { background: #d1fae5; color: #065f46; }
+  &--blue   { background: #dbeafe; color: #1e40af; }
+  &--orange { background: #fef3c7; color: #92400e; }
+  &--red    { background: #fee2e2; color: #991b1b; }
+  &--grey   { background: #f3f4f6; color: #374151; }
+}

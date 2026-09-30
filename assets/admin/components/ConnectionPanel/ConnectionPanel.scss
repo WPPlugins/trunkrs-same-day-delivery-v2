@@ -1,0 +1,19 @@
+.tr-wc-connectionPanelContent {
+  flex-direction: row;
+}
+
+.tr-wc-connectButtons {
+  display: flex;
+  flex-direction: column;
+  gap: 8px;
+}
+
+.tr-wc-connectionStatus {
+  & > h3, & > p {
+    margin: 0;
+  }
+
+  & > p {
+    margin-top: 8px;
+  }
+}

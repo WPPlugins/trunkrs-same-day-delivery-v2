@@ -1,0 +1,63 @@
+{
+  "name": "@trunkrs/woocommerce-v2",
+  "version": "2.2.1",
+  "author": "Trunkrs B.V.",
+  "license": "GPL-3.0-or-later",
+  "private": true,
+  "dependencies": {
+    "@wordpress/element": "^6.0.0",
+    "auth0-js": "^9.31.0",
+    "axios": "^1.13.6",
+    "clsx": "^2.0.0",
+    "formik": "^2.4.6",
+    "react-event-listener": "^0.6.7",
+    "yup": "^1.3.3"
+  },
+  "devDependencies": {
+    "@babel/plugin-proposal-class-properties": "^7.18.6",
+    "@svgr/webpack": "^8.1.0",
+    "@types/auth0-js": "^9.21.6",
+    "@types/react-event-listener": "^0.4.15",
+    "@types/wordpress__blocks": "^12.0.0",
+    "@typescript-eslint/eslint-plugin": "^7.0.0",
+    "@typescript-eslint/parser": "^7.0.0",
+    "@woocommerce/dependency-extraction-webpack-plugin": "^3.0.1",
+    "@woocommerce/eslint-plugin": "^2.2.0",
+    "@wordpress/babel-plugin-import-jsx-pragma": "^5.0.0",
+    "@wordpress/env": "^10.0.0",
+    "@wordpress/scripts": "^28.0.0",
+    "concurrently": "^8.2.0",
+    "copy-webpack-plugin": "^12.0.0",
+    "dotenv": "^17.3.1",
+    "eslint": "^8.57.0",
+    "prettier": "^3.2.0",
+    "ts-loader": "^9.5.0",
+    "typescript": "^5.4.0"
+  },
+  "scripts": {
+    "start": "wp-env start",
+    "start:xdebug": "wp-env start --xdebug",
+    "stop": "wp-env stop",
+    "clean": "wp-env clean all",
+    "destroy": "wp-env destroy",
+    "watch": "wp-scripts start",
+    "build": "wp-scripts build",
+    "lint:css": "wp-scripts lint-style",
+    "lint:ts": "concurrently \"tsc --noEmit\" \"eslint --ext ts,tsx --quiet --fix .\"",
+    "test:unit": "/usr/local/opt/php@8.1/bin/php vendor/bin/phpunit --testsuite unit",
+    "test:e2e": "wp-env run tests-cli vendor/bin/phpunit --testsuite unit",
+    "test": "yarn test:unit"
+  },
+  "browserslist": {
+    "production": [
+      ">0.2%",
+      "not dead",
+      "not op_mini all"
+    ],
+    "development": [
+      "last 1 chrome version",
+      "last 1 firefox version",
+      "last 1 safari version"
+    ]
+  }
+}

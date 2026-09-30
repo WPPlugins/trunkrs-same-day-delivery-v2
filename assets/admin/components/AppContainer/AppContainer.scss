@@ -1,0 +1,69 @@
+.tr-wc-trunkrsFull {
+  width: 380px;
+  margin: 60px 0 48px 0;
+}
+
+.tr-wc-adminAppButton {
+  margin-top: 40px;
+}
+
+.tr-wc-panelsGrid {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 24px;
+  width: 100%;
+  max-width: 1400px;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.tr-wc-panelsFull {
+  grid-column: 1 / -1;
+}
+
+.tr-wc-panelsStack {
+  display: flex;
+  flex-direction: column;
+}
+
+.tr-wc-tabsWrapper {
+  width: 100%;
+  max-width: 1400px;
+  padding: 0 24px;
+  box-sizing: border-box;
+}
+
+.tr-wc-tabBar {
+  display: flex;
+  border-bottom: 2px solid #dcdcde;
+  margin-bottom: 24px;
+}
+
+.tr-wc-tab {
+  padding: 10px 20px;
+  font-size: 13px;
+  font-weight: 500;
+  color: #50575e;
+  cursor: pointer;
+  border: none;
+  background: none;
+  border-bottom: 3px solid transparent;
+  margin-bottom: -2px;
+  line-height: 1.4;
+  transition: color 0.1s;
+
+  &:hover {
+    color: #2271b1;
+  }
+
+  &--active {
+    color: #2271b1;
+    border-bottom-color: #2271b1;
+    font-weight: 600;
+  }
+}
+
+.tr-wc-tabContent {
+  display: flex;
+  flex-direction: column;
+}

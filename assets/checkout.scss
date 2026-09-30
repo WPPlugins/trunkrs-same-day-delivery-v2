@@ -1,0 +1,137 @@
+input[id*="trunkrs-for-woocommerce_"] {
+  float: left;
+  margin: 6px 8px 0 0;
+}
+
+label[for*="trunkrs-for-woocommerce_"] {
+  display: flex;
+}
+
+// ─── Native date picker ───────────────────────────────────────────────────────
+
+.trunkrs-datepicker-root {
+  margin-top: 12px;
+}
+
+.trunkrs-datepicker {
+  &--loading {
+    display: flex;
+    align-items: center;
+    gap: 8px;
+    font-size: 0.875em;
+    color: #666;
+    padding: 8px 0;
+  }
+
+  &__spinner {
+    display: inline-block;
+    width: 14px;
+    height: 14px;
+    border: 2px solid #ccc;
+    border-top-color: #5b4fcf;
+    border-radius: 50%;
+    animation: trunkrs-spin 0.7s linear infinite;
+  }
+
+  &__label {
+    font-weight: 600;
+    margin-bottom: 8px;
+    font-size: 0.9em;
+  }
+
+  &__options {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 8px;
+  }
+
+  &__option {
+    display: flex;
+    flex-direction: column;
+    align-items: flex-start;
+    padding: 10px 14px;
+    border: 2px solid #ddd;
+    border-radius: 8px;
+    background: #fff;
+    cursor: pointer;
+    transition: border-color 0.15s, background 0.15s;
+    text-align: left;
+    min-width: 120px;
+
+    &:hover {
+      border-color: #5b4fcf;
+    }
+
+    &--selected {
+      border-color: #5b4fcf;
+      background: #f3f1ff;
+    }
+  }
+
+  &__date {
+    font-weight: 700;
+    font-size: 0.95em;
+    text-transform: capitalize;
+  }
+
+  &__window {
+    font-size: 0.8em;
+    color: #444;
+    margin-top: 2px;
+  }
+
+  &__cutoff {
+    font-size: 0.75em;
+    color: #888;
+    margin-top: 4px;
+  }
+}
+
+@keyframes trunkrs-spin {
+  to { transform: rotate(360deg); }
+}
+
+// ─── WC Blocks secondary-label (price) ───────────────────────────────────────
+// WC Blocks styles the shipping rate price differently in cart vs checkout.
+// Normalise it to match our label styling in both contexts.
+
+.wc-block-components-radio-control__secondary-label {
+  color: #555;
+  font-size: 0.85em;
+}
+
+// ─── Shipping method label ────────────────────────────────────────────────────
+
+.tr-wc-checkout-container {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+
+  .tr-wc-checkout-title-container {
+    display: flex;
+    align-items: center;
+    gap: 6px;
+
+    .tr-wc-checkout-logo {
+      width: 20px;
+      height: 20px;
+      flex-shrink: 0;
+    }
+
+    .tr-wc-checkout-title {
+      font-weight: 600;
+      font-size: 0.95em;
+    }
+  }
+
+  .tr-wc-checkout-date {
+    font-weight: 600;
+    font-size: 0.9em;
+    text-transform: capitalize;
+  }
+
+  .tr-wc-checkout-description {
+    font-size: 0.8em;
+    color: #555;
+  }
+}
