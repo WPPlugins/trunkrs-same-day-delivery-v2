@@ -379,6 +379,47 @@ if (!class_exists('TRUNKRS_WC_Settings')) {
     }
 
     /**
+     * Whether coupon discounts are subtracted from the order value that is
+     * compared with the portal's pricing brackets (e.g. free shipping from 50).
+     * The value always includes VAT. Defaults to true, like WooCommerce's own
+     * free shipping minimum.
+     * @return bool
+     */
+    public static function isOrderValueAfterDiscount(): bool
+    {
+      $value = self::getSingleOption('orderValueAfterDiscount');
+      return $value === null ? true : (bool) $value;
+    }
+
+    /**
+     * @param bool $value
+     */
+    public static function setOrderValueAfterDiscount(bool $value): void
+    {
+      self::pushOption('orderValueAfterDiscount', $value);
+    }
+
+    /**
+     * Whether the shipping prices configured in the portal include VAT. When
+     * on, the shopper pays exactly the portal price and the VAT is taken out
+     * of it; when off (default, unchanged behaviour), WooCommerce adds VAT on
+     * top of the portal price.
+     * @return bool
+     */
+    public static function isPortalPriceInclVat(): bool
+    {
+      return (bool) (self::getSingleOption('portalPriceInclVat') ?? false);
+    }
+
+    /**
+     * @param bool $value
+     */
+    public static function setPortalPriceInclVat(bool $value): void
+    {
+      self::pushOption('portalPriceInclVat', $value);
+    }
+
+    /**
      * Whether Trunkrs is automatically pre-selected as the chosen shipping
      * method when its rates (re)appear at checkout. The customer can still
      * pick another method afterwards. Defaults to false.

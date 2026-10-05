@@ -30,11 +30,37 @@ interface CheckoutSettingsPanelProps {
   onMaxDaysAheadChanged: (value: number) => void | Promise<void>
   onNativeDatepickerChanged: () => void | Promise<void>
   onShowInCartChanged: () => void | Promise<void>
+  orderValueAfterDiscount: boolean
+  onOrderValueAfterDiscountChanged: () => void | Promise<void>
+  portalPriceInclVat: boolean
+  onPortalPriceInclVatChanged: () => void | Promise<void>
   onAutoSelectChanged: () => void | Promise<void>
   onCheckoutTextChanged: (value: string) => void | Promise<void>
   onDayScheduleChanged: (schedule: DaySchedule) => void | Promise<void>
   onGetPricingBrackets: () => Promise<PricingBracket[]>
   onClearRateCache: () => void | Promise<void>
+}
+
+const scheduleKey = (b: PricingBracket) =>
+  `${(b.days ?? []).join(',')}|${b.startTime ?? ''}|${b.endTime ?? ''}`
+
+const groupBySchedule = (brackets: PricingBracket[]): PricingBracket[][] => {
+  const groups = new Map<string, PricingBracket[]>()
+  brackets.forEach((b) => {
+    const key = scheduleKey(b)
+    groups.set(key, [...(groups.get(key) ?? []), b])
+  })
+  return Array.from(groups.values())
+}
+
+// 4 January 1970 was a Sunday, so day 0..6 maps to Sunday..Saturday (JS getDay()).
+const dayName = (day: number) =>
+  new Date(Date.UTC(1970, 0, 4 + day)).toLocaleDateString(undefined, { weekday: 'short', timeZone: 'UTC' })
+
+const scheduleLabel = (b: PricingBracket) => {
+  const days = [...(b.days ?? [])].sort((x, y) => ((x + 6) % 7) - ((y + 6) % 7)).map(dayName).join(', ')
+  const time = b.startTime && b.endTime ? ` ${b.startTime}–${b.endTime}` : ''
+  return `${days}${time}`
 }
 
 const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
@@ -50,6 +76,10 @@ const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
   onMaxDaysAheadChanged,
   onNativeDatepickerChanged,
   onShowInCartChanged,
+  orderValueAfterDiscount,
+  onOrderValueAfterDiscountChanged,
+  portalPriceInclVat,
+  onPortalPriceInclVatChanged,
   onAutoSelectChanged,
   onCheckoutTextChanged,
   onDayScheduleChanged,
@@ -251,6 +281,20 @@ const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
         </li>
 
         <li>
+          <Switch checked={portalPriceInclVat} onChange={onPortalPriceInclVatChanged}>
+            <h4 className="tr-wc-switchLabel">{t('system.portalPriceInclVat')}</h4>
+          </Switch>
+          <p className="tr-wc-description">{t('system.portalPriceInclVatDesc')}</p>
+        </li>
+
+        <li>
+          <Switch checked={orderValueAfterDiscount} onChange={onOrderValueAfterDiscountChanged}>
+            <h4 className="tr-wc-switchLabel">{t('system.orderValueAfterDiscount')}</h4>
+          </Switch>
+          <p className="tr-wc-description">{t('system.orderValueAfterDiscountDesc')}</p>
+        </li>
+
+        <li>
           <h4 className="tr-wc-switchLabel">{t('system.rateCache')}</h4>
           <p style={{ margin: '4px 0 8px', color: '#555', fontSize: '12px' }}>
             {t('system.rateCacheDesc')}
@@ -265,13 +309,25 @@ const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
             </p>
           ) : (
             <div style={{ marginBottom: '8px' }}>
+              {brackets.some((b) => b.exact === false) && (
+                <p style={{ margin: '0 0 8px', fontSize: '12px', color: '#996800' }}>
+                  {t('system.bracketsIndicative')}
+                </p>
+              )}
               {(['NL', 'BE'] as const).map((country) => {
                 const countryBrackets = brackets.filter((b) => b.country === country)
                 if (countryBrackets.length === 0) return null
                 const countryLabel = country === 'NL' ? t('system.bracketsNL') : t('system.bracketsBE')
+                // One table per schedule; a heading only when a country has more than one.
+                const schedules = groupBySchedule(countryBrackets)
                 return (
                   <div key={country} style={{ marginBottom: '10px' }}>
                     <div style={{ fontSize: '11px', fontWeight: 600, color: '#777', textTransform: 'uppercase', letterSpacing: '0.5px', marginBottom: '4px' }}>{countryLabel}</div>
+                    {schedules.map((scheduleBrackets, s) => (
+                    <div key={s} style={{ marginBottom: '6px' }}>
+                    {schedules.length > 1 && (
+                      <div style={{ fontSize: '12px', color: '#555', margin: '4px 0' }}>{scheduleLabel(scheduleBrackets[0])}</div>
+                    )}
                     <table style={{ borderCollapse: 'collapse', fontSize: '12px' }}>
                       <thead>
                         <tr>
@@ -280,7 +336,7 @@ const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
                         </tr>
                       </thead>
                       <tbody>
-                        {countryBrackets.map((b, i) => (
+                        {scheduleBrackets.map((b, i) => (
                           <tr key={i} style={{ borderBottom: '1px solid #f5f5f5' }}>
                             <td style={{ padding: '5px 32px 5px 0' }}>≥ €{b.orderValue.toFixed(2)}</td>
                             <td style={{ padding: '5px 0' }}>{b.price === 0 ? t('system.bracketFree') : `€${b.price.toFixed(2)}`}</td>
@@ -288,6 +344,8 @@ const CheckoutSettingsPanel: React.FC<CheckoutSettingsPanelProps> = ({
                         ))}
                       </tbody>
                     </table>
+                    </div>
+                    ))}
                   </div>
                 )
               })}

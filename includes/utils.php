@@ -24,6 +24,44 @@ if (!class_exists('TRUNKRS_WC_Utils')) {
     ];
 
     /**
+     * Value of the products in a cart package, including VAT. Shipping is not
+     * included. Free shipping thresholds are set as the shopper sees prices,
+     * so the VAT must count.
+     *
+     * @param array $contents     $package['contents'] from WooCommerce.
+     * @param bool  $afterDiscount Subtract coupon discounts (line_total) or not (line_subtotal).
+     */
+    public static function cartContentsValue(array $contents, bool $afterDiscount): float
+    {
+      $value = 0.0;
+      foreach ($contents as $line) {
+        $value += $afterDiscount
+          ? (float) ($line['line_total'] ?? 0) + (float) ($line['line_tax'] ?? 0)
+          : (float) ($line['line_subtotal'] ?? 0) + (float) ($line['line_subtotal_tax'] ?? 0);
+      }
+
+      return round($value, 2);
+    }
+
+    /**
+     * Value of the products on an order, including VAT. Shipping is not included.
+     *
+     * @param WC_Order $order
+     * @param bool     $afterDiscount Subtract coupon discounts or not.
+     */
+    public static function orderItemsValue($order, bool $afterDiscount): float
+    {
+      $value = 0.0;
+      foreach ($order->get_items() as $item) {
+        $value += $afterDiscount
+          ? (float) $item->get_total() + (float) $item->get_total_tax()
+          : (float) $item->get_subtotal() + (float) $item->get_subtotal_tax();
+      }
+
+      return round($value, 2);
+    }
+
+    /**
      * Reads a single order meta value, falling back to its legacy key.
      *
      * @param WC_Data $object Order (or other WC data object).

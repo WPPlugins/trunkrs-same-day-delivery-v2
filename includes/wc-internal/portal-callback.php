@@ -86,18 +86,14 @@ if (!class_exists('TRUNKRS_WC_PortalCallback')) {
     /**
      * Handles schedule/visibility/pricing changes: clear all rate caches
      * so the checkout immediately reflects the new portal configuration.
-     * Also pulls the current cutoffTimeOverride from the portal so the
-     * local setting stays in sync when the portal side changes it.
+     *
+     * The cutoff override is a plugin-only setting: the portal neither stores
+     * nor shows it. An earlier version pulled it from a portal endpoint that
+     * does not exist and so wiped the merchant's value on every update.
      */
     private function handleIntegrationUpdated(): void
     {
       TRUNKRS_WC_AdminEndpoints::clearAllTrunkrsTransients();
-
-      // Pull cutoff override from portal and update local setting if it differs.
-      $portalCutoff = TRUNKRS_WC_Api::fetchPortalCutoffOverride();
-      if ($portalCutoff !== TRUNKRS_WC_Settings::getCutoffTimeOverride()) {
-        TRUNKRS_WC_Settings::setCutoffTimeOverride($portalCutoff);
-      }
     }
 
     /**

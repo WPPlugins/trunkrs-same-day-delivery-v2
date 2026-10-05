@@ -58,6 +58,8 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     const UPDATE_CHECKOUT_TEXT_COLOR    = 'trunkrs_wc_update-checkout-text-color';
     const UPDATE_DAY_SCHEDULE           = 'trunkrs_wc_update-day-schedule';
     const UPDATE_SHOW_IN_CART           = 'trunkrs_wc_update-show-in-cart';
+    const UPDATE_ORDER_VALUE_AFTER_DISCOUNT = 'trunkrs_wc_update-order-value-after-discount';
+    const UPDATE_PORTAL_PRICE_INCL_VAT      = 'trunkrs_wc_update-portal-price-incl-vat';
     const UPDATE_AUTO_SELECT            = 'trunkrs_wc_update-auto-select';
 
     /**
@@ -180,6 +182,8 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
       add_action('wp_ajax_' . self::UPDATE_CHECKOUT_TEXT_COLOR, [$this, 'executeUpdateCheckoutTextColor']);
       add_action('wp_ajax_' . self::UPDATE_DAY_SCHEDULE,        [$this, 'executeUpdateDaySchedule']);
       add_action('wp_ajax_' . self::UPDATE_SHOW_IN_CART,        [$this, 'executeUpdateShowInCart']);
+      add_action('wp_ajax_' . self::UPDATE_ORDER_VALUE_AFTER_DISCOUNT, [$this, 'executeUpdateOrderValueAfterDiscount']);
+      add_action('wp_ajax_' . self::UPDATE_PORTAL_PRICE_INCL_VAT, [$this, 'executeUpdatePortalPriceInclVat']);
       add_action('wp_ajax_' . self::UPDATE_AUTO_SELECT,         [$this, 'executeUpdateAutoSelect']);
       add_action('wp_ajax_' . self::DIAGNOSE_ANNOUNCEMENT, [$this, 'executeDiagnoseAnnouncement']);
 
@@ -582,9 +586,6 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
       TRUNKRS_WC_Settings::setCutoffTimeOverride($value);
 
-      // Best-effort push to portal so the integration settings stay in sync.
-      TRUNKRS_WC_Api::patchIntegrationCutoff($value);
-
       status_header(204);
       wp_die();
     }
@@ -650,15 +651,50 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     {
       $this->requireAdminNonce();
 
-      // Probe a range of order values to detect where the price changes per country.
-      // getShippingRates() caches each result for 5 minutes so subsequent calls are instant.
-      $probeValues = [0, 25, 50, 75, 100, 150, 200, 500, 1000];
-      $brackets    = [];
+      $brackets = [];
 
       // Use a known-serviceable postal code per country so the portal's
-      // mandatory service-area check passes during the probe.
+      // mandatory service-area check passes.
       $defaultPostalCodes = ['NL' => '1011', 'BE' => '2000'];
 
+      // The portal returns the configured brackets in the integration meta
+      // (CROCS-1219). Show those exactly, per schedule.
+      $hasExactPricing = false;
+      foreach ($defaultPostalCodes as $country => $defaultPostalCode) {
+        $rateResponse = TRUNKRS_WC_Api::getShippingRates($country, 0, $defaultPostalCode);
+        $schedules    = $rateResponse['integration']['pricing'] ?? null;
+        if (!is_array($schedules)) {
+          continue;
+        }
+        $hasExactPricing = true;
+        foreach ($schedules as $schedule) {
+          if (($schedule['country'] ?? '') !== $country) {
+            continue;
+          }
+          foreach ((array) ($schedule['pricing'] ?? []) as $bracket) {
+            $brackets[] = [
+              'orderValue' => (float) ($bracket['orderValue'] ?? 0),
+              'price'      => (float) ($bracket['price'] ?? 0),
+              'country'    => $country,
+              'exact'      => true,
+              'days'       => array_map('intval', (array) ($schedule['days'] ?? [])),
+              'startTime'  => (string) ($schedule['startTime'] ?? ''),
+              'endTime'    => (string) ($schedule['endTime'] ?? ''),
+            ];
+          }
+        }
+      }
+
+      if ($hasExactPricing) {
+        wp_send_json($brackets);
+        wp_die();
+      }
+
+      // Portal without pricing in the meta: probe a range of order values to
+      // detect where the price changes. This only shows the probe value at or
+      // above each real threshold, so the UI labels it as indicative.
+      // getShippingRates() caches each result for 5 minutes.
+      $probeValues = [0, 25, 50, 75, 100, 150, 200, 500, 1000];
       foreach ($defaultPostalCodes as $country => $defaultPostalCode) {
         $lastPrice = null;
         foreach ($probeValues as $value) {
@@ -669,7 +705,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
           }
           $price = (float) $rates[0]['price'];
           if ($price !== $lastPrice) {
-            $brackets[] = ['orderValue' => $value, 'price' => $price, 'country' => $country];
+            $brackets[] = ['orderValue' => $value, 'price' => $price, 'country' => $country, 'exact' => false];
             $lastPrice = $price;
           }
         }
@@ -714,6 +750,28 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
       $this->requireAdminNonce();
       $value = $this->postString('showInCart', 'true') === 'true';
       TRUNKRS_WC_Settings::setShowInCart($value);
+      status_header(204);
+      wp_die();
+    }
+
+    public function executeUpdatePortalPriceInclVat(): void
+    {
+      $this->requireAdminNonce();
+      $value = $this->postString('portalPriceInclVat', 'false') === 'true';
+      TRUNKRS_WC_Settings::setPortalPriceInclVat($value);
+      // WooCommerce caches calculated shipping per package.
+      self::clearAllTrunkrsTransients();
+      status_header(204);
+      wp_die();
+    }
+
+    public function executeUpdateOrderValueAfterDiscount(): void
+    {
+      $this->requireAdminNonce();
+      $value = $this->postString('orderValueAfterDiscount', 'true') === 'true';
+      TRUNKRS_WC_Settings::setOrderValueAfterDiscount($value);
+      // Cached rates were fetched with the old order value.
+      self::clearAllTrunkrsTransients();
       status_header(204);
       wp_die();
     }

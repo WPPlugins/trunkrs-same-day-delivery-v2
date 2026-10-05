@@ -89,6 +89,35 @@ function trunkrs_wc_create_shipping_method_class()
         );
       }
 
+      /**
+       * The cost (and, for VAT-inclusive portal prices, the taxes) to pass to add_rate().
+       *
+       * Portal prices are excluding VAT by default and WooCommerce adds VAT on
+       * top. When the merchant marks them as including VAT, the VAT is taken
+       * out here and passed explicitly, so the shopper pays exactly the portal
+       * price. A VAT-exempt customer then pays the price without VAT, as with
+       * VAT-inclusive product prices.
+       */
+      private function costArgs(float $price): array
+      {
+        if (!TRUNKRS_WC_Settings::isPortalPriceInclVat() || !wc_tax_enabled() || $price <= 0) {
+          return ['cost' => $price];
+        }
+
+        $taxRates = WC_Tax::get_shipping_tax_rates();
+        if (empty($taxRates)) {
+          return ['cost' => $price];
+        }
+
+        $includedTaxes = WC_Tax::calc_inclusive_tax($price, $taxRates);
+        $cost          = $price - array_sum($includedTaxes);
+
+        return [
+          'cost'  => $cost,
+          'taxes' => $this->is_taxable() ? $includedTaxes : false,
+        ];
+      }
+
       public function init_form_fields()
       {
         $this->form_fields = [
@@ -130,11 +159,16 @@ function trunkrs_wc_create_shipping_method_class()
         $country    = $package['destination']['country'] ?: 'NL';
         $postalCode = $package['destination']['postcode'] ?? '';
 
-        // Portal pricing brackets are in euros, so pass the order value in euros.
+        // Portal pricing brackets are in euros including VAT, as the shopper sees
+        // prices. contents_cost would be excluding VAT. No rounding: the portal
+        // compares to the cent, and rounding up could cross a threshold.
         // Service-area validation is handled server-side by the portal's getShippingRates().
-        $orderValueEuros = (int) round($package['contents_cost'] ?? 0);
+        $orderValue = TRUNKRS_WC_Utils::cartContentsValue(
+          $package['contents'] ?? [],
+          TRUNKRS_WC_Settings::isOrderValueAfterDiscount()
+        );
 
-        $rateResponse    = TRUNKRS_WC_Api::getShippingRates($country, $orderValueEuros, $postalCode);
+        $rateResponse    = TRUNKRS_WC_Api::getShippingRates($country, $orderValue, $postalCode);
         $integrationMeta = $rateResponse['integration'] ?? null;
         $rates           = $rateResponse['rates'] ?? [];
 
@@ -199,11 +233,10 @@ function trunkrs_wc_create_shipping_method_class()
         // This avoids showing the full timeslot list on both cart and checkout.
         if (TRUNKRS_WC_Settings::isNativeDatepickerEnabled()) {
           $first = $rates[0];
-          $this->add_rate([
+          $this->add_rate(array_merge([
             'id'    => $this->id,
             'label' => $this->title,
-            'cost'  => (float) $first['price'],
-          ]);
+          ], $this->costArgs((float) $first['price'])));
           return;
         }
 
@@ -337,10 +370,9 @@ function trunkrs_wc_create_shipping_method_class()
             $label = 'Trunkrs – ' . $dateDesc . ' – ' . $description;
           }
 
-          $this->add_rate([
+          $this->add_rate(array_merge($this->costArgs((float) $rate['price']), [
             'id'        => $rateId,
             'label'     => $label,
-            'cost'      => (float) $rate['price'],
             'meta_data' => [
               self::CUT_OFF_TIME_KEY  => $rate['announceBefore'],
               self::DELIVERY_DATE_KEY => $deliveryDate,
@@ -348,7 +380,7 @@ function trunkrs_wc_create_shipping_method_class()
               self::WINDOW_OPEN_KEY   => $rate['deliveryWindowOpen'] ?? '',
               self::WINDOW_CLOSE_KEY  => $rate['deliveryWindowClose'] ?? '',
             ],
-          ]);
+          ]));
         }
       }
     }

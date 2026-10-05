@@ -4,7 +4,7 @@ Tags: shipping, delivery, same day delivery, delivery date, shipping label
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.0.0
+Stable tag: 2.0.1
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -115,6 +115,14 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 
 == Changelog ==
 
+= 2.0.1 =
+* Free shipping and other price thresholds from the portal are now compared with the order value including VAT, to the cent. Before, the value excluding VAT was used and rounded to whole euros.
+* New setting: subtract coupon discounts from the order value or not (on by default).
+* New setting: shipping prices in the portal include VAT, so your customer pays exactly the portal price (off by default).
+* The price overview on the Checkout tab shows the exact thresholds from the portal.
+* Fixed: the order deadline override was cleared whenever the integration changed in the portal.
+* The thresholds for PIN code on delivery and SMS now include VAT.
+
 = 2.0.0 =
 * First release of the rebuilt Trunkrs plugin, published next to the original "Trunkrs for WooCommerce".
 * One-click connection with the Trunkrs Shipping Portal.
@@ -125,6 +133,9 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 * Support for HPOS, WooCommerce Subscriptions, WooCommerce Shipment Tracking, Tyche and YITH delivery dates.
 
 == Upgrade Notice ==
+
+= 2.0.1 =
+Price thresholds now use the order value including VAT. Check your free shipping threshold in the Trunkrs portal: if you entered it excluding VAT as a workaround, change it to the amount including VAT.
 
 = 2.0.0 =
 First release. Coming from "Trunkrs for WooCommerce"? Deactivate it before activating this plugin.

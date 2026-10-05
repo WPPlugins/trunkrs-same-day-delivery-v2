@@ -252,6 +252,32 @@ export const doUpdateShowInCart = async (
   })
 }
 
+export const doUpdateOrderValueAfterDiscount = async (
+  value: boolean,
+  nonce: string,
+): Promise<void> => {
+  await Axios.request({
+    method: 'POST',
+    url: wpAjax(),
+    data: makeForm('trunkrs_wc_update-order-value-after-discount', nonce, {
+      orderValueAfterDiscount: value.toString(),
+    }),
+  })
+}
+
+export const doUpdatePortalPriceInclVat = async (
+  value: boolean,
+  nonce: string,
+): Promise<void> => {
+  await Axios.request({
+    method: 'POST',
+    url: wpAjax(),
+    data: makeForm('trunkrs_wc_update-portal-price-incl-vat', nonce, {
+      portalPriceInclVat: value.toString(),
+    }),
+  })
+}
+
 export const doUpdateAutoSelect = async (
   value: boolean,
   nonce: string,
@@ -433,6 +459,12 @@ export interface PricingBracket {
   orderValue: number
   price: number
   country: string
+  /** false when the plugin probed sample order values (older portal). */
+  exact?: boolean
+  /** Schedule the bracket belongs to (exact pricing only). 0 = Sunday, as JS getDay(). */
+  days?: number[]
+  startTime?: string
+  endTime?: string
 }
 
 export const doGetPricingBrackets = async (nonce: string): Promise<PricingBracket[]> => {

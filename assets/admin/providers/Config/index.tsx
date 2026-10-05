@@ -30,6 +30,8 @@ export interface Configuration {
   isOrderNumberReferenceEnabled: boolean
   isNativeDatepickerEnabled: boolean
   showInCart: boolean
+  orderValueAfterDiscount?: boolean
+  portalPriceInclVat?: boolean
   autoSelectTrunkrs: boolean
   orderRules: string
   // Service level & feature codes
@@ -94,6 +96,8 @@ export type ConfigContext = {
   updateOrderRules: (orderRules: string) => Promise<void>
   updateNativeDatepicker: () => Promise<void>
   updateShowInCart: () => Promise<void>
+  updateOrderValueAfterDiscount: () => Promise<void>
+  updatePortalPriceInclVat: () => Promise<void>
   updateAutoSelect: () => Promise<void>
   updateServiceLevel: (level: Configuration['defaultServiceLevel']) => Promise<void>
   updateProofOfDelivery: () => Promise<void>
@@ -141,6 +145,8 @@ const ConfigContext = React.createContext<ConfigContext>({
   updateIsOrderNumberReferenceEnabled: () => { throw new Error('Not implemented!') },
   updateNativeDatepicker: () => { throw new Error('Not implemented!') },
   updateShowInCart: () => { throw new Error('Not implemented!') },
+  updateOrderValueAfterDiscount: () => { throw new Error('Not implemented!') },
+  updatePortalPriceInclVat: () => { throw new Error('Not implemented!') },
   updateAutoSelect: () => { throw new Error('Not implemented!') },
   updateServiceLevel: () => { throw new Error('Not implemented!') },
   updateProofOfDelivery: () => { throw new Error('Not implemented!') },

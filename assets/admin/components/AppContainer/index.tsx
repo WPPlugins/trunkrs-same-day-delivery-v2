@@ -44,6 +44,8 @@ const AppContainer: React.FC = () => {
     updateIsOrderNumberReferenceEnabled,
     updateNativeDatepicker,
     updateShowInCart,
+    updateOrderValueAfterDiscount,
+    updatePortalPriceInclVat,
     updateAutoSelect,
     updateServiceLevel,
     updateProofOfDelivery,
@@ -152,6 +154,8 @@ const AppContainer: React.FC = () => {
                   maxDaysAhead={config.maxDaysAhead}
                   isNativeDatepickerEnabled={config.isNativeDatepickerEnabled}
                   showInCart={config.showInCart ?? true}
+                  orderValueAfterDiscount={config.orderValueAfterDiscount ?? true}
+                  portalPriceInclVat={config.portalPriceInclVat ?? false}
                   autoSelectTrunkrs={config.autoSelectTrunkrs ?? false}
                   checkoutText={config.checkoutText}
                   daySchedule={config.daySchedule ?? {}}
@@ -159,6 +163,8 @@ const AppContainer: React.FC = () => {
                   onMaxDaysAheadChanged={updateMaxDaysAhead}
                   onNativeDatepickerChanged={updateNativeDatepicker}
                   onShowInCartChanged={updateShowInCart}
+                  onOrderValueAfterDiscountChanged={updateOrderValueAfterDiscount}
+                  onPortalPriceInclVatChanged={updatePortalPriceInclVat}
                   onAutoSelectChanged={updateAutoSelect}
                   onCheckoutTextChanged={updateCheckoutText}
                   onDayScheduleChanged={updateDaySchedule}

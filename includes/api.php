@@ -518,13 +518,16 @@ if (!class_exists('TRUNKRS_WC_Api')) {
      * - 'rates'       — array of rate objects (price, timeslotId, deliveryDate, windows, announceBefore)
      *
      * @param string $country       ISO country code (e.g. 'NL', 'BE').
-     * @param int    $orderValue    Order value in whole euros.
+     * @param float  $orderValue    Product value in euros including VAT (see TRUNKRS_WC_Utils::cartContentsValue).
      * @param string $postalCode    Optional postal code for service-area filtering.
      * @return array{integration: ?array, rates: array}
      */
-    public static function getShippingRates(string $country, int $orderValue, string $postalCode = ''): array
+    public static function getShippingRates(string $country, float $orderValue, string $postalCode = ''): array
     {
       $empty = ['integration' => null, 'rates' => []];
+
+      // Two decimals, with a dot: stable in the query string and the cache key.
+      $orderValue = number_format(max(0, $orderValue), 2, '.', '');
 
       $postalCode = TRUNKRS_WC_Utils::normalizePostalCode($postalCode);
       $params = ['country' => $country, 'orderValue' => $orderValue];
@@ -770,68 +773,6 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       return !is_null($response)
         && !is_wp_error($response)
         && (int) $response['response']['code'] < 300;
-    }
-
-    /**
-     * PATCHes cutoffTimeOverride to the portal integration's meta.
-     * Called whenever the merchant saves the cutoff time override locally,
-     * so the portal's integration settings stay in sync.
-     *
-     * @param string $cutoffTime HH:MM format, or empty string to clear.
-     */
-    public static function patchIntegrationCutoff(string $cutoffTime): bool
-    {
-      $details       = TRUNKRS_WC_Settings::getIntegrationDetails();
-      $integrationId = is_array($details) ? ($details['integrationId'] ?? '') : '';
-
-      if (empty($integrationId)) {
-        return false;
-      }
-
-      $response = self::makeRequest(
-        'PATCH',
-        '/integrations/' . $integrationId,
-        ['cutoffTimeOverride' => $cutoffTime],
-        10000
-      );
-
-      return !is_null($response)
-        && !is_wp_error($response)
-        && (int) $response['response']['code'] < 300;
-    }
-
-    /**
-     * Fetches the stored cutoffTimeOverride from the portal by listing all
-     * integrations for the org and finding the one matching this plugin's
-     * integrationId. Returns empty string on any error or when not set.
-     */
-    public static function fetchPortalCutoffOverride(): string
-    {
-      $details       = TRUNKRS_WC_Settings::getIntegrationDetails();
-      $integrationId = is_array($details) ? ($details['integrationId'] ?? '') : '';
-
-      if (empty($integrationId)) {
-        return '';
-      }
-
-      $response = self::makeRequest('GET', '/integrations', null, 10000);
-
-      if (is_null($response) || is_wp_error($response) || (int) $response['response']['code'] !== 200) {
-        return '';
-      }
-
-      $integrations = json_decode($response['body'], true);
-      if (!is_array($integrations)) {
-        return '';
-      }
-
-      foreach ($integrations as $integration) {
-        if (($integration['id'] ?? '') === $integrationId) {
-          return (string) ($integration['meta']['cutoffTimeOverride'] ?? '');
-        }
-      }
-
-      return '';
     }
   }
 }

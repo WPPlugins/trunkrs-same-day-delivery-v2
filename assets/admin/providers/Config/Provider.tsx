@@ -19,6 +19,8 @@ import {
   doUpdateOrderNumberReferenceEnabled,
   doUpdateNativeDatepicker,
   doUpdateShowInCart,
+  doUpdateOrderValueAfterDiscount,
+  doUpdatePortalPriceInclVat,
   doUpdateAutoSelect,
   doUpdateServiceLevel,
   doUpdateProofOfDelivery,
@@ -228,6 +230,22 @@ const ConfigProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
     setConfig({ ...config, showInCart: next })
     doUpdateShowInCart(next, nonce).catch(() =>
       setConfig({ ...config, showInCart: config.showInCart }),
+    )
+  }, [config, nonce])
+
+  const updateOrderValueAfterDiscount = React.useCallback(async () => {
+    const current = config.orderValueAfterDiscount ?? true
+    setConfig({ ...config, orderValueAfterDiscount: !current })
+    doUpdateOrderValueAfterDiscount(!current, nonce).catch(() =>
+      setConfig({ ...config, orderValueAfterDiscount: current }),
+    )
+  }, [config, nonce])
+
+  const updatePortalPriceInclVat = React.useCallback(async () => {
+    const current = config.portalPriceInclVat ?? false
+    setConfig({ ...config, portalPriceInclVat: !current })
+    doUpdatePortalPriceInclVat(!current, nonce).catch(() =>
+      setConfig({ ...config, portalPriceInclVat: current }),
     )
   }, [config, nonce])
 
@@ -500,6 +518,8 @@ const ConfigProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
       updateIsOrderNumberReferenceEnabled,
       updateNativeDatepicker,
       updateShowInCart,
+      updateOrderValueAfterDiscount,
+      updatePortalPriceInclVat,
       updateAutoSelect,
       updateServiceLevel,
       updateProofOfDelivery,
@@ -546,6 +566,8 @@ const ConfigProvider: React.FC<React.PropsWithChildren> = ({ children }) => {
       updateIsOrderNumberReferenceEnabled,
       updateNativeDatepicker,
       updateShowInCart,
+      updateOrderValueAfterDiscount,
+      updatePortalPriceInclVat,
       updateAutoSelect,
       updateServiceLevel,
       updateProofOfDelivery,

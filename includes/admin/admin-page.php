@@ -59,6 +59,8 @@ if (!class_exists('TRUNKRS_WC_AdminPage')) {
         'isOrderNumberReferenceEnabled' => TRUNKRS_WC_Settings::isOrderNumberReferenceEnabled(),
         'isNativeDatepickerEnabled' => TRUNKRS_WC_Settings::isNativeDatepickerEnabled(),
         'showInCart' => TRUNKRS_WC_Settings::isShowInCart(),
+        'orderValueAfterDiscount' => TRUNKRS_WC_Settings::isOrderValueAfterDiscount(),
+        'portalPriceInclVat' => TRUNKRS_WC_Settings::isPortalPriceInclVat(),
         'autoSelectTrunkrs' => TRUNKRS_WC_Settings::isAutoSelectEnabled(),
         'timeslotsUrl' => rest_url('trunkrs/v1/timeslots'),
         'webhookIds' => TRUNKRS_WC_Settings::getWebhookIds(),

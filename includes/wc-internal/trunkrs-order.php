@@ -403,9 +403,10 @@ if (!class_exists('TRUNKRS_WC_Order')) {
       }
 
       // Order total threshold: force PoD for high-value orders.
-      // Uses the pre-discount subtotal so coupon codes don't bypass the threshold.
+      // Uses the product value including VAT and before discounts, so coupon
+      // codes don't bypass the threshold.
       $podMinTotal = TRUNKRS_WC_Settings::getPodMinOrderTotal();
-      if ($podMinTotal > 0 && (float) $this->order->get_subtotal() >= $podMinTotal) {
+      if ($podMinTotal > 0 && TRUNKRS_WC_Utils::orderItemsValue($this->order, false) >= $podMinTotal) {
         $codes['requireProofOfDelivery'] = true;
       }
 
@@ -427,9 +428,9 @@ if (!class_exists('TRUNKRS_WC_Order')) {
       }
 
       // Order total threshold: force SMS for high-value orders.
-      // Uses the pre-discount subtotal so coupon codes don't bypass the threshold.
+      // Same value as the PoD threshold: including VAT, before discounts.
       $smsMinTotal = TRUNKRS_WC_Settings::getSmsMinOrderTotal();
-      if ($smsMinTotal > 0 && (float) $this->order->get_subtotal() >= $smsMinTotal) {
+      if ($smsMinTotal > 0 && TRUNKRS_WC_Utils::orderItemsValue($this->order, false) >= $smsMinTotal) {
         $codes['usesSmsFeature'] = true;
       }
 
