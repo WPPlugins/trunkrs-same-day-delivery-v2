@@ -369,6 +369,23 @@ if (!class_exists('TRUNKRS_WC_Utils')) {
     }
 
     /**
+     * Picks the delivery date to announce. Dates the customer chose win over
+     * the date of the slot behind the selected shipping rate.
+     *
+     * @param string|null $nativeDate     From the Trunkrs datepicker or the `trunkrs_delivery_date` filter.
+     * @param string|null $thirdPartyDate From a third-party datepicker (Tyche/YITH).
+     * @param string|null $rateDate       From the slot behind the chosen shipping rate.
+     * @return string|null Y-m-d, or null to let the portal pick the next slot.
+     */
+    public static function pickDeliveryDate(?string $nativeDate, ?string $thirdPartyDate, ?string $rateDate): ?string
+    {
+      foreach ([$nativeDate, $thirdPartyDate, $rateDate] as $date) {
+        if (!empty($date)) return $date;
+      }
+      return null;
+    }
+
+    /**
      * Delivery date chosen in a third-party datepicker plugin (Tyche Order
      * Delivery Date, YITH Delivery Date), as Y-m-d. Timestamps are converted
      * to Europe/Amsterdam first: Tyche stores midnight in the shop timezone,

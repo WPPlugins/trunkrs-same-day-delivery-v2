@@ -4,7 +4,7 @@ Tags: shipping, delivery, same day delivery, delivery date, shipping label
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.0.1
+Stable tag: 2.0.2
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -115,6 +115,10 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 
 == Changelog ==
 
+= 2.0.2 =
+* Fixed: a delivery date chosen in another datepicker plugin (Order Delivery Date by Tyche, YITH Delivery Date) is now used even when the selected Trunkrs shipping rate has its own date. Before, shops showing one Trunkrs rate next to such a datepicker had every order announced for the rate's day.
+* A delivery date set through the `trunkrs_delivery_date` filter is now also used for orders without a Trunkrs timeslot.
+
 = 2.0.1 =
 * Free shipping and other price thresholds from the portal are now compared with the order value including VAT, to the cent. Before, the value excluding VAT was used and rounded to whole euros.
 * New setting: subtract coupon discounts from the order value or not (on by default).
@@ -133,6 +137,9 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 * Support for HPOS, WooCommerce Subscriptions, WooCommerce Shipment Tracking, Tyche and YITH delivery dates.
 
 == Upgrade Notice ==
+
+= 2.0.2 =
+Using another datepicker plugin? Its chosen date now decides the delivery day. Only offer days on which Trunkrs delivers, otherwise the announcement fails.
 
 = 2.0.1 =
 Price thresholds now use the order value including VAT. Check your free shipping threshold in the Trunkrs portal: if you entered it excluding VAT as a workaround, change it to the amount including VAT.

@@ -85,6 +85,7 @@ if (!class_exists('TRUNKRS_WC_Api')) {
      * @param int|null    $timeSlotId   The V2 timeslot ID (from the datepicker).
      * @param string|null $serviceLevel SAME_DAY | SAME_DAY_FOOD | SAME_DAY_FROZEN_FOOD
      * @param array|null  $featureCodes Optional feature codes (requireAgeCheck, etc.)
+     * @param string|null $thirdPartyDeliveryDate Date (Y-m-d) from a third-party datepicker (Tyche/YITH).
      * @return stdClass|null The first announced shipment object, or null on failure.
      */
     public static function announceShipment(
@@ -93,7 +94,7 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       ?int $timeSlotId = null,
       ?string $serviceLevel = null,
       ?array $featureCodes = null,
-      ?string $fallbackDeliveryDate = null
+      ?string $thirdPartyDeliveryDate = null
     ): ?stdClass {
       $companyName  = $order->get_shipping_company();
       $addressLine2 = $order->get_shipping_address_2();
@@ -170,17 +171,15 @@ if (!class_exists('TRUNKRS_WC_Api')) {
         $shipment['remark'] = $customerNote;
       }
 
-      $deliveryDate = null;
-      if (!empty($timeSlotId)) {
-        // Portal accepts intendedDeliveryDate (Y-m-d) but not timeslotId directly.
-        $deliveryDate = self::resolveDeliveryDateForTimeslot($order, $timeSlotId);
-      }
-      // Orders placed with a third-party datepicker (Tyche/YITH) carry no
-      // timeslot; without this fallback their chosen date is silently dropped
-      // and the shipment is announced for the next available day.
-      if (empty($deliveryDate) && !empty($fallbackDeliveryDate)) {
-        $deliveryDate = $fallbackDeliveryDate;
-      }
+      // A date the customer picked (our datepicker, then a third-party one)
+      // beats the date of the slot behind the chosen shipping rate: shops that
+      // show a single rate next to their own datepicker would otherwise have
+      // every order announced for that rate's day.
+      $deliveryDate = TRUNKRS_WC_Utils::pickDeliveryDate(
+        self::getNativeDeliveryDate($order),
+        $thirdPartyDeliveryDate,
+        !empty($timeSlotId) ? self::getRateDeliveryDate($order) : null
+      );
       // Today is left out on purpose: the portal then takes the earliest open
       // slot, which is today's. Sending today's date explicitly can be rejected
       // by the portal's date match (seen on staging), failing the announcement.
@@ -221,22 +220,27 @@ if (!class_exists('TRUNKRS_WC_Api')) {
     }
 
     /**
-     * Resolves the ISO delivery date string for a timeslot ID from order meta.
-     * The delivery date is stored in order meta as _trunkrs_wc_delivery_date_ts (Unix timestamp).
+     * Delivery date chosen in the native datepicker (or set by the merchant via
+     * the `trunkrs_delivery_date` filter), stored as a UTC timestamp on the order.
      *
      * @param WC_Order $order
-     * @param int      $timeSlotId
-     * @return string|null ISO 8601 date string (Y-m-d) or null if not available.
+     * @return string|null Y-m-d or null when not set.
      */
-    private static function resolveDeliveryDateForTimeslot(WC_Order $order, int $timeSlotId): ?string
+    private static function getNativeDeliveryDate(WC_Order $order): ?string
     {
-      // Native datepicker: stored as Unix timestamp on the order.
       $ts = (int) TRUNKRS_WC_Utils::getOrderMeta($order, '_trunkrs_wc_delivery_date_ts');
-      if ($ts > 0) {
-        // Stored as a UTC timestamp on the chosen date (see TRUNKRS_WC_Datepicker::persistDate()).
-        return gmdate('Y-m-d', $ts);
-      }
+      // Stored as a UTC timestamp on the chosen date (see TRUNKRS_WC_Datepicker::persistDate()).
+      return $ts > 0 ? gmdate('Y-m-d', $ts) : null;
+    }
 
+    /**
+     * Delivery date of the slot behind the chosen shipping rate (multi-rate checkout).
+     *
+     * @param WC_Order $order
+     * @return string|null Y-m-d or null if not available.
+     */
+    private static function getRateDeliveryDate(WC_Order $order): ?string
+    {
       // Multi-rate checkout: delivery date stored as ISO string in shipping item meta.
       foreach ($order->get_items('shipping') as $item) {
         $date = $item->get_meta('deliveryDate');

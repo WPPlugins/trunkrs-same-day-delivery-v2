@@ -5,7 +5,7 @@
  * Description: Add excellent consumer focused shipping to your WooCommerce store.
  * Author: Trunkrs
  * Author URI: https://trunkrs.nl
- * Version: 2.0.1
+ * Version: 2.0.2
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Requires Plugins: woocommerce
@@ -98,7 +98,7 @@ if (!class_exists('TRUNKRS_WC_Bootstrapper')) {
     /**
      * @var string The semver version of the plugin.
      */
-    public $version = '2.0.1';
+    public $version = '2.0.2';
 
     /**
      * @var TRUNKRS_WC_Bootstrapper The shared plugin instance.
