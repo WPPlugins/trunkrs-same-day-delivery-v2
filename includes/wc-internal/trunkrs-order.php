@@ -653,6 +653,11 @@ if (!class_exists('TRUNKRS_WC_Order')) {
      */
     public function cancelShipment()
     {
+      // Never announced (e.g. a Trunkrs order whose announcement failed): nothing to cancel.
+      if (empty($this->trunkrsNr)) {
+        return;
+      }
+
       $isSuccess = TRUNKRS_WC_Api::cancelShipment($this->trunkrsNr);
 
       if ($isSuccess) {

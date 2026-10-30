@@ -4,7 +4,7 @@ Tags: shipping, delivery, same day delivery, delivery date, shipping label
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.0.2
+Stable tag: 2.0.3
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -115,6 +115,11 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 
 == Changelog ==
 
+= 2.0.3 =
+* Fixed: the selection log (Advanced tab) stayed empty. It now shows the log, a message when there are no entries yet, and an error when it cannot be loaded.
+* Fixed: after switching from Trunkrs for WooCommerce (v1), "All orders are exclusively for Trunkrs" and "Use order selection filters" could both be on and locked. The plugin now keeps the selection filters when rules are set (otherwise "all orders"), and a switch that is on can always be turned off.
+* Fixed: cancelling or trashing an order that was never announced to Trunkrs no longer causes an error.
+
 = 2.0.2 =
 * Fixed: a delivery date chosen in another datepicker plugin (Order Delivery Date by Tyche, YITH Delivery Date) is now used even when the selected Trunkrs shipping rate has its own date. Before, shops showing one Trunkrs rate next to such a datepicker had every order announced for the rate's day.
 * A delivery date set through the `trunkrs_delivery_date` filter is now also used for orders without a Trunkrs timeslot.
@@ -137,6 +142,9 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 * Support for HPOS, WooCommerce Subscriptions, WooCommerce Shipment Tracking, Tyche and YITH delivery dates.
 
 == Upgrade Notice ==
+
+= 2.0.3 =
+Came from v1 and had both order selection switches on? The plugin now keeps your selection filters (or "all orders" when no rules are set). Check the Advanced tab after updating.
 
 = 2.0.2 =
 Using another datepicker plugin? Its chosen date now decides the delivery day. Only offer days on which Trunkrs delivers, otherwise the announcement fails.

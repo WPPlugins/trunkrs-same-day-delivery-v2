@@ -574,9 +574,9 @@ export const doDisconnect = async (nonce: string): Promise<void> => {
   })
 }
 
-export const findAuditLogs = async (): Promise<AuditLogEntry[]> => {
+export const findAuditLogs = async (nonce: string): Promise<AuditLogEntry[]> => {
   const { data } = await Axios.get<AuditLogEntry[]>(`${wpAjax()}`, {
-    params: { action: 'trunkrs_wc_get-order-logs' },
+    params: { action: 'trunkrs_wc_get-order-logs', _wpnonce: nonce },
   })
 
   return data

@@ -33,10 +33,33 @@ if (!class_exists('TRUNKRS_WC_Settings')) {
             add_option(self::OPTION_KEY, $storedOption);
           }
         }
-        self::$_options = empty($storedOption) ? [] : $storedOption;
+        self::$_options = self::resolveSelectionConflict(empty($storedOption) ? [] : $storedOption);
       }
 
       return self::$_options;
+    }
+
+    /**
+     * "All orders are for Trunkrs" and the order selection rules exclude each other in the UI,
+     * but settings copied from v1 can have both on, which locks both switches. Keep the rule
+     * engine when rules are configured (an empty rule set would match nothing), otherwise keep
+     * all-orders, and persist the result so the stored settings are consistent again.
+     */
+    private static function resolveSelectionConflict(array $options): array
+    {
+      if (empty($options['useAllOrdersAreTrunkrs']) || empty($options['isRuleEngineEnabled'])) {
+        return $options;
+      }
+
+      if (!empty($options['orderRules'])) {
+        $options['useAllOrdersAreTrunkrs'] = false;
+      } else {
+        $options['isRuleEngineEnabled'] = false;
+      }
+
+      update_option(self::OPTION_KEY, $options);
+
+      return $options;
     }
 
     private static function getSingleOption(string $key)

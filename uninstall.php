@@ -60,7 +60,7 @@ if (!function_exists('trunkrs_wc2_uninstall_site')) {
     // endpoint that no longer exists. Best effort: never block the uninstall.
     try {
       if (!defined('TRUNKRS_WC_VERSION')) {
-        define('TRUNKRS_WC_VERSION', '2.0.2');
+        define('TRUNKRS_WC_VERSION', '2.0.3');
       }
       require_once __DIR__ . '/includes/settings.php';
       require_once __DIR__ . '/includes/api.php';

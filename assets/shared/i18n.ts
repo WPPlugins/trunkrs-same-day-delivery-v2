@@ -29,6 +29,9 @@ const translations: Record<Locale, TranslationMap> = {
     'shipping.orderFilters': 'Gebruik order selectie filters.',
     'shipping.rulesBtn': 'Selectie regels',
     'shipping.logsBtn': 'Logboek',
+    'shipping.logsTitle': 'Selectie logboek',
+    'shipping.logsEmpty': 'Er staan nog geen regels in het logboek.',
+    'shipping.logsError': 'Het logboek kon niet worden geladen. Vernieuw de pagina en probeer het opnieuw.',
 
     'visual.title': 'Visuele instellingen',
     'visual.panelDesc': 'Pas aan hoe de Trunkrs bezorgoptie eruitziet bij het afrekenen.',
@@ -204,6 +207,9 @@ const translations: Record<Locale, TranslationMap> = {
     'shipping.orderFilters': 'Use order selection filters.',
     'shipping.rulesBtn': 'Selection rules',
     'shipping.logsBtn': 'Audit log',
+    'shipping.logsTitle': 'Selection log',
+    'shipping.logsEmpty': 'There are no log entries yet.',
+    'shipping.logsError': 'The log could not be loaded. Refresh the page and try again.',
 
     'visual.title': 'Visual settings',
     'visual.panelDesc': 'Customise how the Trunkrs delivery option looks at checkout.',
@@ -379,6 +385,9 @@ const translations: Record<Locale, TranslationMap> = {
     'shipping.orderFilters': 'Bestellauswahlfilter verwenden.',
     'shipping.rulesBtn': 'Auswahlregeln',
     'shipping.logsBtn': 'Protokoll',
+    'shipping.logsTitle': 'Auswahlprotokoll',
+    'shipping.logsEmpty': 'Es gibt noch keine Protokolleinträge.',
+    'shipping.logsError': 'Das Protokoll konnte nicht geladen werden. Laden Sie die Seite neu und versuchen Sie es erneut.',
 
     'visual.title': 'Visuelle Einstellungen',
     'visual.panelDesc': 'Passen Sie an, wie die Trunkrs-Lieferoption beim Checkout aussieht.',
@@ -554,6 +563,9 @@ const translations: Record<Locale, TranslationMap> = {
     'shipping.orderFilters': 'Utiliser les filtres de sélection de commandes.',
     'shipping.rulesBtn': 'Règles de sélection',
     'shipping.logsBtn': 'Journal',
+    'shipping.logsTitle': 'Journal de sélection',
+    'shipping.logsEmpty': 'Le journal ne contient encore aucune entrée.',
+    'shipping.logsError': 'Le journal n’a pas pu être chargé. Actualisez la page et réessayez.',
 
     'visual.title': 'Paramètres visuels',
     'visual.panelDesc': "Personnalisez l'apparence de l'option de livraison Trunkrs au checkout.",

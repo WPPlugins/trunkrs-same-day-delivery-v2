@@ -80,9 +80,11 @@ const AdvancedCheckout: React.FC<AdvancedCheckoutProps> = ({
             </p>
           </li>
 
+          {/* The two selection modes exclude each other, but a switch that is on stays
+              clickable so a conflicting state (e.g. copied from v1) can always be undone. */}
           <li>
             <Switch
-              disabled={isOrderFiltersEnabled}
+              disabled={isOrderFiltersEnabled && !allOrdersAreTrunkrs}
               checked={allOrdersAreTrunkrs}
               onChange={onAllOrdersAreTrunkrs}
             >
@@ -94,7 +96,7 @@ const AdvancedCheckout: React.FC<AdvancedCheckoutProps> = ({
 
           <li>
             <Switch
-              disabled={allOrdersAreTrunkrs}
+              disabled={allOrdersAreTrunkrs && !isOrderFiltersEnabled}
               checked={isOrderFiltersEnabled}
               onChange={onEnableOrderRules}
             >
