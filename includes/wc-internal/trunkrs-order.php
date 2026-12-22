@@ -346,13 +346,12 @@ if (!class_exists('TRUNKRS_WC_Order')) {
 
         $categoryLevels = [];
         if (!empty($categoryRules)) {
-          $categories = get_the_terms($productId, 'product_cat');
-          if (!empty($categories) && !is_wp_error($categories)) {
-            $categoryIds = array_map(fn($term) => $term->term_id, $categories);
-            foreach ($categoryRules as $rule) {
-              if (in_array((int) $rule['categoryId'], $categoryIds, true)) {
-                $categoryLevels[] = $rule['serviceLevel'];
-              }
+          // wc_get_product_cat_ids() includes every parent category, so a rule
+          // on "Alcohol" also matches a product filed only under "Alcohol > Wine".
+          $categoryIds = wc_get_product_cat_ids($productId);
+          foreach ($categoryRules as $rule) {
+            if (in_array((int) $rule['categoryId'], $categoryIds, true)) {
+              $categoryLevels[] = $rule['serviceLevel'];
             }
           }
         }
@@ -386,7 +385,7 @@ if (!class_exists('TRUNKRS_WC_Order')) {
           break;
         }
         if (!empty($ageCheckCategoryIds)) {
-          $categoryIds = array_map('intval', wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']));
+          $categoryIds = wc_get_product_cat_ids($productId); // includes parent categories (Alcohol > Wine)
           if (!empty(array_intersect($ageCheckCategoryIds, $categoryIds))) {
             $codes['requireAgeCheck'] = true;
             break;
@@ -415,7 +414,7 @@ if (!class_exists('TRUNKRS_WC_Order')) {
       if (!isset($codes['requireProofOfDelivery']) && !empty($podCategoryIds)) {
         foreach ($this->order->get_items() as $item) {
           $productId  = $item->get_product_id();
-          $categoryIds = array_map('intval', wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']));
+          $categoryIds = wc_get_product_cat_ids($productId); // includes parent categories (Alcohol > Wine)
           if (!empty(array_intersect($podCategoryIds, $categoryIds))) {
             $codes['requireProofOfDelivery'] = true;
             break;
@@ -439,7 +438,7 @@ if (!class_exists('TRUNKRS_WC_Order')) {
       if (!isset($codes['usesSmsFeature']) && !empty($smsCategoryIds)) {
         foreach ($this->order->get_items() as $item) {
           $productId   = $item->get_product_id();
-          $categoryIds = array_map('intval', wp_get_post_terms($productId, 'product_cat', ['fields' => 'ids']));
+          $categoryIds = wc_get_product_cat_ids($productId); // includes parent categories (Alcohol > Wine)
           if (!empty(array_intersect($smsCategoryIds, $categoryIds))) {
             $codes['usesSmsFeature'] = true;
             break;
@@ -633,6 +632,21 @@ if (!class_exists('TRUNKRS_WC_Order')) {
 
       $wcStatus = $statusMap[$stateCode] ?? null;
       if (empty($wcStatus)) {
+        return;
+      }
+
+      // Never complete an order that has not been paid. "Completed" releases
+      // downloadable products and signals the shop that the order is fulfilled,
+      // so a delivery event (which is authenticated only by the webhook secret)
+      // must not complete an unpaid order. Paid statuses (processing, completed)
+      // and cash-on-delivery orders already placed as processing pass is_paid();
+      // orders still pending/on-hold/failed do not and are left untouched.
+      // A merchant can override via the filter if their flow needs it.
+      if (
+        $wcStatus === 'completed'
+        && !$this->order->is_paid()
+        && !apply_filters('trunkrs_allow_complete_unpaid', false, $this->order)
+      ) {
         return;
       }
 

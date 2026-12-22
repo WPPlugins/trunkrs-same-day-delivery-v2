@@ -4,7 +4,7 @@ Tags: shipping, delivery, same day delivery, delivery date, shipping label
 Requires at least: 6.5
 Tested up to: 7.1
 Requires PHP: 8.1
-Stable tag: 2.0.3
+Stable tag: 2.0.4
 License: GPLv3 or later
 License URI: https://www.gnu.org/licenses/gpl-3.0.html
 
@@ -115,6 +115,10 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 
 == Changelog ==
 
+= 2.0.4 =
+* Category rules for service level, age check, PIN on delivery and SMS now also apply to products that are only in a subcategory (for example a product in "Alcohol > Wine" is matched by a rule on "Alcohol"). The category lists in the settings now show the full category tree.
+* Security and reliability hardening of the Trunkrs connection.
+
 = 2.0.3 =
 * Fixed: the selection log (Advanced tab) stayed empty. It now shows the log, a message when there are no entries yet, and an error when it cannot be loaded.
 * Fixed: after switching from Trunkrs for WooCommerce (v1), "All orders are exclusively for Trunkrs" and "Use order selection filters" could both be on and locked. The plugin now keeps the selection filters when rules are set (otherwise "all orders"), and a switch that is on can always be turned off.
@@ -142,6 +146,9 @@ Trunkrs [terms and conditions](https://trunkrs.nl/algemene-voorwaarden) and [pri
 * Support for HPOS, WooCommerce Subscriptions, WooCommerce Shipment Tracking, Tyche and YITH delivery dates.
 
 == Upgrade Notice ==
+
+= 2.0.4 =
+Category rules (service level, age check, PIN, SMS) now also apply to products in subcategories. If you use these rules, review which products are affected after updating.
 
 = 2.0.3 =
 Came from v1 and had both order selection switches on? The plugin now keeps your selection filters (or "all orders" when no rules are set). Check the Advanced tab after updating.

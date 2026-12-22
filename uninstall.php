@@ -52,6 +52,10 @@ if (!function_exists('trunkrs_wc2_uninstall_site')) {
     // v1 keeps its own settings under the legacy option key.
     delete_option('trunkrs_wc_settings');
 
+    // v2-only bookkeeping for the one-time secret rotation on upgrade.
+    delete_option('trunkrs_wc_secret_rotated_204');
+    delete_transient('trunkrs_wc_secret_rotation_lock');
+
     if ($keepSharedData) {
       return;
     }
@@ -60,7 +64,7 @@ if (!function_exists('trunkrs_wc2_uninstall_site')) {
     // endpoint that no longer exists. Best effort: never block the uninstall.
     try {
       if (!defined('TRUNKRS_WC_VERSION')) {
-        define('TRUNKRS_WC_VERSION', '2.0.3');
+        define('TRUNKRS_WC_VERSION', '2.0.4');
       }
       require_once __DIR__ . '/includes/settings.php';
       require_once __DIR__ . '/includes/api.php';

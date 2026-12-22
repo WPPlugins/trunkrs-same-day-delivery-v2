@@ -5,7 +5,7 @@
  * Description: Add excellent consumer focused shipping to your WooCommerce store.
  * Author: Trunkrs
  * Author URI: https://trunkrs.nl
- * Version: 2.0.3
+ * Version: 2.0.4
  * Requires at least: 6.5
  * Requires PHP: 8.1
  * Requires Plugins: woocommerce
@@ -98,7 +98,7 @@ if (!class_exists('TRUNKRS_WC_Bootstrapper')) {
     /**
      * @var string The semver version of the plugin.
      */
-    public $version = '2.0.3';
+    public $version = '2.0.4';
 
     /**
      * @var TRUNKRS_WC_Bootstrapper The shared plugin instance.
@@ -147,6 +147,67 @@ if (!class_exists('TRUNKRS_WC_Bootstrapper')) {
       add_action('init', [$this, 'loadMain']);
       add_action('upgrader_process_complete', [$this, 'loadTables'], 10, 0);
       register_activation_hook(__FILE__, [$this, 'loadTables']);
+
+      // One-time secret rotation for shops updating from an earlier build, so a
+      // webhook secret that leaked before this release stops being accepted.
+      add_action('admin_init', [$this, 'maybeRotateConnectionSecret']);
+    }
+
+    /**
+     * Rotates the stored webhook secret of an already-connected shop once, when
+     * it updates to this release. Earlier builds kept the same secret across
+     * reconnects, so a leaked one stayed valid; rotating it here invalidates it.
+     *
+     * If webhooks are registered, the secret is only replaced once the portal
+     * has been re-registered with the new one, so delivery is never interrupted
+     * by a transient portal error (it simply retries, at most hourly). If no
+     * webhooks are registered, nothing signs inbound calls, so the local secret
+     * is rotated outright.
+     */
+    public function maybeRotateConnectionSecret(): void
+    {
+      if (get_option('trunkrs_wc_secret_rotated_204')) {
+        return;
+      }
+      if (!class_exists('TRUNKRS_WC_Settings') || !class_exists('TRUNKRS_WC_Api')) {
+        return;
+      }
+      if (!TRUNKRS_WC_Settings::isConfigured() || empty(TRUNKRS_WC_Settings::getWebhookSecret())) {
+        // Nothing connected, or no secret to rotate: mark as done.
+        update_option('trunkrs_wc_secret_rotated_204', 1);
+        return;
+      }
+
+      $events = array_keys(TRUNKRS_WC_Settings::getWebhookIds());
+
+      if (empty($events)) {
+        // No registered webhooks push the secret, so rotating locally is safe.
+        TRUNKRS_WC_Settings::rotateWebhookSecret();
+        update_option('trunkrs_wc_secret_rotated_204', 1);
+        return;
+      }
+
+      // Throttle re-register attempts to once an hour until one succeeds.
+      if (get_transient('trunkrs_wc_secret_rotation_lock')) {
+        return;
+      }
+      set_transient('trunkrs_wc_secret_rotation_lock', 1, HOUR_IN_SECONDS);
+
+      $oldSecret   = (string) (TRUNKRS_WC_Settings::getWebhookSecret() ?? '');
+      $newSecret   = bin2hex(random_bytes(32));
+      $callbackUrl = TRUNKRS_WC_Settings::getWebhookReceiverUrl();
+
+      // Re-register the shop's existing webhook events onto the new secret. The
+      // new secret is stored only once the portal holds it; on failure the portal
+      // is rolled back to the old secret, so the two sides never diverge (which
+      // would silently drop every inbound webhook) and it simply retries next hour.
+      $ids = TRUNKRS_WC_Api::reRegisterWebhooks($callbackUrl, $newSecret, $oldSecret, $events);
+      if ($ids !== null) {
+        TRUNKRS_WC_Settings::setWebhookSecret($newSecret);
+        TRUNKRS_WC_Settings::setWebhookIds($ids);
+        update_option('trunkrs_wc_secret_rotated_204', 1);
+        delete_transient('trunkrs_wc_secret_rotation_lock');
+      }
     }
 
     public function declareHposCompatibility()

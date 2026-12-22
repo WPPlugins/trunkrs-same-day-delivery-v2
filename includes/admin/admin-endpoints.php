@@ -79,11 +79,30 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     /**
-     * Verifies the CSRF nonce AND that the current user has WooCommerce admin
-     * privileges. Call this as the first line of every AJAX handler.
+     * Guard for settings and connection actions, which are driven only by the
+     * React app on the Trunkrs settings page. That page requires `manage_options`
+     * (full administrator), so these actions do too, and they use their own nonce
+     * that is never printed on order pages. A shop manager, who has
+     * `manage_woocommerce` but not `manage_options`, cannot connect the shop to
+     * another server, disconnect it, or change any setting.
      * Terminates with a 403 if either check fails.
      */
-    private function requireAdminNonce(): void
+    private function requireSettingsPermission(): void
+    {
+      check_ajax_referer('trunkrs-wc-settings');
+      if (!current_user_can('manage_options')) {
+        wp_die('Insufficient permissions.', '', ['response' => 403]);
+      }
+    }
+
+    /**
+     * Guard for per-order actions (print a label, cancel, re-announce, add or
+     * cancel a parcel, update the recipient). These are the day-to-day tasks of
+     * a shop manager, so they keep the `manage_woocommerce` capability and the
+     * order-page nonce. They never change the connection or plugin settings.
+     * Terminates with a 403 if either check fails.
+     */
+    private function requireOrderPermission(): void
     {
       check_ajax_referer('trunkrs-wc-admin');
       if (!current_user_can('manage_woocommerce')) {
@@ -91,35 +110,59 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
       }
     }
 
+    /**
+     * Rotates the webhook secret and re-registers the status and cancellation
+     * webhooks with the portal so it signs its calls with the new secret.
+     *
+     * The new secret is adopted only once the portal holds it; on a portal error
+     * reRegisterWebhooks rolls the portal back to the old secret and this keeps
+     * the old secret and IDs, so delivery is never left broken and the two sides
+     * never diverge. A leaked secret is therefore invalidated on a SUCCESSFUL
+     * (re)connect; a failed attempt changes nothing and the merchant can retry
+     * from the System tab. Best effort: never aborts the surrounding connect.
+     */
+    private function refreshWebhookSecret(): void
+    {
+      $oldSecret   = (string) (TRUNKRS_WC_Settings::getWebhookSecret() ?? '');
+      $newSecret   = bin2hex(random_bytes(32));
+      $callbackUrl = TRUNKRS_WC_Settings::getWebhookReceiverUrl();
+
+      $ids = TRUNKRS_WC_Api::reRegisterWebhooks($callbackUrl, $newSecret, $oldSecret, ['onStateUpdate', 'onCancellation']);
+      if ($ids !== null) {
+        TRUNKRS_WC_Settings::setWebhookSecret($newSecret);
+        TRUNKRS_WC_Settings::setWebhookIds($ids);
+      }
+    }
+
 
     // -------------------------------------------------------------------------
-    // Request input. Every handler calls requireAdminNonce() first, so the nonce
+    // Request input. Every handler calls a permission guard first, so the nonce
     // is verified before any of these run; the sniffs cannot see that, hence the
     // targeted ignores here instead of in every handler.
     // -------------------------------------------------------------------------
 
     private function postString(string $key, string $default = ''): string
     {
-      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireAdminNonce().
+      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireSettingsPermission()/requireOrderPermission().
       return isset($_POST[$key]) ? sanitize_text_field(wp_unslash($_POST[$key])) : $default;
     }
 
     private function getString(string $key, string $default = ''): string
     {
-      // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in requireAdminNonce().
+      // phpcs:ignore WordPress.Security.NonceVerification.Recommended -- verified in requireSettingsPermission()/requireOrderPermission().
       return isset($_GET[$key]) ? sanitize_text_field(wp_unslash($_GET[$key])) : $default;
     }
 
     private function postUrl(string $key): string
     {
-      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireAdminNonce().
+      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireSettingsPermission()/requireOrderPermission().
       return isset($_POST[$key]) ? esc_url_raw(wp_unslash($_POST[$key])) : '';
     }
 
     /** Array input (form fields like statusMapping[CODE]=value), sanitized recursively. */
     private function postArray(string $key): array
     {
-      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireAdminNonce().
+      // phpcs:ignore WordPress.Security.NonceVerification.Missing -- verified in requireSettingsPermission()/requireOrderPermission().
       $raw = isset($_POST[$key]) ? map_deep(wp_unslash($_POST[$key]), 'sanitize_text_field') : [];
       return is_array($raw) ? $raw : [];
     }
@@ -127,7 +170,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     /** JSON input: returned unslashed; callers json_decode() and validate every value. */
     private function postJson(string $key, string $default): string
     {
-      // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce verified in requireAdminNonce(); JSON is decoded and validated by the caller.
+      // phpcs:ignore WordPress.Security.NonceVerification.Missing, WordPress.Security.ValidatedSanitizedInput.InputNotSanitized -- nonce verified in requireSettingsPermission()/requireOrderPermission(); JSON is decoded and validated by the caller.
       return isset($_POST[$key]) ? (string) wp_unslash($_POST[$key]) : $default;
     }
 
@@ -192,7 +235,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeRegisterEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $userAccessToken    = $this->postString('userAccessToken');
       $orgId              = $this->postString('organizationId');
@@ -200,6 +243,26 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
       $portalApiBaseUrl   = $this->postUrl('portalApiBaseUrl');
       $portalFrontendUrl  = $this->postUrl('portalFrontendUrl');
       $metaBag            = $this->postArray('metaBag');
+
+      // The connect form supplies the portal URLs, so accept only the known
+      // Trunkrs hosts. This stops a store admin from pointing the integration
+      // (and the order data and tokens that travel with it) at another server.
+      if (
+        !TRUNKRS_WC_Api::isAllowedPortalUrl($portalBaseUrl)
+        || !TRUNKRS_WC_Api::isAllowedPortalUrl($portalApiBaseUrl)
+        || !TRUNKRS_WC_Api::isAllowedPortalUrl($portalFrontendUrl)
+      ) {
+        wp_send_json(['error' => 'Invalid portal URL.'], 400);
+        wp_die();
+        return;
+      }
+
+      // A fresh callback token for this connection, sent to the portal below and
+      // stored only after the portal accepts it (see after the response check),
+      // so a failed connect does not leave the shop holding a token the portal
+      // never received. A token that leaked from an earlier connection stops
+      // being accepted once this one is stored.
+      $callbackToken = bin2hex(random_bytes(32));
 
       // Call the portal API server-side (avoids CORS from the browser).
       $http     = new WP_Http();
@@ -221,7 +284,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
               is_array($metaBag) ? $metaBag : [],
               [
                 'callbackUrl'   => rest_url('trunkrs/v1/portal-callback'),
-                'callbackToken' => TRUNKRS_WC_Settings::getOrCreateCallbackToken(),
+                'callbackToken' => $callbackToken,
               ]
             ),
           ]),
@@ -253,6 +316,16 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
         'portalFrontendUrl' => $portalFrontendUrl,
         'portalBaseUrl'    => $portalBaseUrl,
       ]);
+
+      // The portal accepted the registration with the new callback token, so
+      // store it now (not before: a failed connect must not leave us holding a
+      // token the portal never received).
+      TRUNKRS_WC_Settings::setCallbackToken($callbackToken);
+
+      // Rotate the webhook secret and re-register the webhooks with it, so a
+      // secret that leaked from an earlier connection no longer validates inbound
+      // webhooks once a connect succeeds. Best effort: never block the connect.
+      $this->refreshWebhookSecret();
 
       // Fetch the merchant's plan from the portal to set the default service level.
       // GET /organizations returns an array; find the org matching $orgId.
@@ -327,7 +400,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateUseDarkEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $useDark = $this->postString('isDarkLogo') === 'true';
 
       TRUNKRS_WC_Settings::setUseDark($useDark);
@@ -338,7 +411,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateUseTnTLinksEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isEmailLinksEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setUseEmailLink($value);
@@ -349,7 +422,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateUseTnTAccountEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isAccountTrackTraceEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setUseAccountActions($value);
@@ -360,7 +433,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateUseAllOrdersAreTrunkrsEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isAllOrdersAreTrunkrsEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setUseAllOrdersAreTrunkrs($value);
@@ -371,7 +444,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateUseOrderNumberReference()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isOrderNumberReferenceEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setOrderNumberReferenceEnabled($value);
@@ -381,7 +454,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeUpdateUseBigCheckoutText() {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isUseBigTextEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setIsBigCheckoutTextEnabled($value);
@@ -391,7 +464,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeUpdateUseOrderRules() {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isOrderRulesEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setIsRuleEngineEnabled($value);
@@ -401,7 +474,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeUpdateUseSubRenewals() {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('isSubRenewalsEnabled') === 'true';
 
       TRUNKRS_WC_Settings::setUseSubscriptionRenewals($value);
@@ -411,7 +484,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeUpdateOrderRuleSet() {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('orderRules');
 
       TRUNKRS_WC_Settings::setRules($value);
@@ -421,7 +494,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeFindAuditLogEntries() {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $entries = TRUNKRS_WC_AuditLog::findLatestAuditLogs();
 
       wp_send_json($entries);
@@ -430,7 +503,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeRegisterWebhook()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       // Generate a cryptographically random secret if none is stored yet.
       $secret = TRUNKRS_WC_Settings::getWebhookSecret();
       if (empty($secret)) {
@@ -468,7 +541,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeRemoveWebhook()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $webhookIds = TRUNKRS_WC_Settings::getWebhookIds();
 
       foreach ($webhookIds as $event => $id) {
@@ -485,7 +558,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeListWebhooks()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $webhooks = TRUNKRS_WC_Api::listWebhooks();
 
@@ -507,7 +580,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateDatepicker()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $enabled = $this->postString('isNativeDatepickerEnabled', 'true') === 'true';
 
       TRUNKRS_WC_Settings::setNativeDatepickerEnabled($enabled);
@@ -518,7 +591,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateServiceLevel()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $allowed = ['SAME_DAY', 'SAME_DAY_FOOD', 'SAME_DAY_FROZEN_FOOD'];
       $value   = $this->postString('serviceLevel', 'SAME_DAY');
 
@@ -532,7 +605,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateProofOfDelivery()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('requireProofOfDelivery', 'false') === 'true';
 
       TRUNKRS_WC_Settings::setRequireProofOfDelivery($value);
@@ -543,7 +616,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateSmsFeature()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('usesSmsFeature', 'false') === 'true';
 
       TRUNKRS_WC_Settings::setUsesSmsFeature($value);
@@ -554,7 +627,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateMaxDeliveryAttempts()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = (int) $this->postString('maxDeliveryAttempts', '3');
 
       TRUNKRS_WC_Settings::setMaxDeliveryAttempts($value);
@@ -565,7 +638,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateMaxTimeOutsideFreezer()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = (int) $this->postString('maxTimeOutsideFreezer', '15');
 
       TRUNKRS_WC_Settings::setMaxTimeOutsideFreezer($value);
@@ -576,7 +649,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCutoffTimeOverride()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('cutoffTimeOverride', '');
 
       if (!empty($value) && !preg_match('/^\d{2}:\d{2}$/', $value)) {
@@ -592,7 +665,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateMaxDaysAhead()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = (int) $this->postString('maxDaysAhead', '0');
 
       TRUNKRS_WC_Settings::setMaxDaysAhead($value);
@@ -603,7 +676,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeClearRateCache(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       self::clearAllTrunkrsTransients();
       status_header(204);
       wp_die();
@@ -649,7 +722,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeGetPricingBrackets(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $brackets = [];
 
@@ -717,7 +790,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateStatusMapping(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       // Expect statusMapping[STATE_CODE]=wc_status posted as form fields.
       $raw     = $this->postArray('statusMapping');
@@ -731,7 +804,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCheckoutText(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $text = $this->postString('checkoutText', '');
       TRUNKRS_WC_Settings::setCheckoutText($text);
       wp_send_json_success();
@@ -739,7 +812,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateDaySchedule(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $raw = $this->postArray('daySchedule');
       TRUNKRS_WC_Settings::setDaySchedule(is_array($raw) ? $raw : []);
       wp_send_json_success();
@@ -747,7 +820,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateShowInCart(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('showInCart', 'true') === 'true';
       TRUNKRS_WC_Settings::setShowInCart($value);
       status_header(204);
@@ -756,7 +829,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdatePortalPriceInclVat(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('portalPriceInclVat', 'false') === 'true';
       TRUNKRS_WC_Settings::setPortalPriceInclVat($value);
       // WooCommerce caches calculated shipping per package.
@@ -767,7 +840,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateOrderValueAfterDiscount(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('orderValueAfterDiscount', 'true') === 'true';
       TRUNKRS_WC_Settings::setOrderValueAfterDiscount($value);
       // Cached rates were fetched with the old order value.
@@ -778,7 +851,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateAutoSelect(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('autoSelectTrunkrs', 'false') === 'true';
       TRUNKRS_WC_Settings::setAutoSelectEnabled($value);
       status_header(204);
@@ -791,7 +864,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
      */
     public function executeDownloadLabelEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
 
       $trunkrsNr = $this->getString('trunkrsNr', '');
 
@@ -826,7 +899,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
      */
     public function executeBatchLabelsEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
 
       // Accept trunkrsNrs directly (from the order detail page) or fall back
       // to orderIds (from the bulk-action path) for backwards compatibility.
@@ -879,7 +952,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
      */
     public function executeUpdateRecipientEndpoint()
     {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
 
       $orderId      = (int) $this->getString('orderId', '0');
       $trunkrsOrder = new TRUNKRS_WC_Order($orderId);
@@ -914,12 +987,17 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeDisconnect()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       TRUNKRS_WC_Settings::setConfigured(false);
       TRUNKRS_WC_Settings::setAccessToken('');
       TRUNKRS_WC_Settings::setIntegrationDetails([]);
       TRUNKRS_WC_Settings::setWebhookIds([]);
+
+      // Clear the connection secrets so they cannot be reused against a later
+      // connection. A fresh connect generates new ones.
+      TRUNKRS_WC_Settings::clearWebhookSecret();
+      TRUNKRS_WC_Settings::clearCallbackToken();
 
       // Clear all environment-specific transient caches so a reconnect to a
       // different environment (staging ↔ production) starts with fresh data.
@@ -930,7 +1008,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeCancelEndpoint() {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
       $orderId = (int) $this->getString('orderId');
       $order = new TRUNKRS_WC_Order($orderId);
 
@@ -941,7 +1019,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeAnnounceEndpoint() {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
       $orderId = (int) $this->getString('orderId');
       $order = new TRUNKRS_WC_Order($orderId);
 
@@ -956,7 +1034,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeForceAnnounceEndpoint(): void
     {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
       $orderId = (int) $this->getString('orderId');
       $order   = new TRUNKRS_WC_Order($orderId);
 
@@ -969,7 +1047,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeAddParcel() {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
       $orderId = (int) $this->getString('orderId');
       $order   = new TRUNKRS_WC_Order($orderId);
 
@@ -988,7 +1066,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
     }
 
     public function executeCancelParcel() {
-      $this->requireAdminNonce();
+      $this->requireOrderPermission();
       $orderId   = (int) $this->getString('orderId');
       $trunkrsNr = $this->getString('trunkrsNr');
       $order     = new TRUNKRS_WC_Order($orderId);
@@ -1001,7 +1079,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCategoryServiceLevels()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $raw   = $this->postJson('categoryServiceLevels', '[]');
       $rules = json_decode($raw, true);
@@ -1019,7 +1097,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdatePodMinOrderTotal()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $value = (float) $this->postString('podMinOrderTotal', '0');
       TRUNKRS_WC_Settings::setPodMinOrderTotal($value);
@@ -1029,7 +1107,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateSmsMinOrderTotal()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $value = (float) $this->postString('smsMinOrderTotal', '0');
       TRUNKRS_WC_Settings::setSmsMinOrderTotal($value);
@@ -1039,7 +1117,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateRequireAgeCheck()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $value = $this->postString('requireAgeCheck', 'false') === 'true';
 
       TRUNKRS_WC_Settings::setRequireAgeCheck($value);
@@ -1050,7 +1128,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateAgeCheckCategoryIds()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $raw = $this->postJson('ageCheckCategoryIds', '[]');
       $ids = json_decode($raw, true);
@@ -1068,7 +1146,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdatePodCategoryIds()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $raw = $this->postJson('podCategoryIds', '[]');
       $ids = json_decode($raw, true);
@@ -1086,7 +1164,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateSmsCategoryIds()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $raw = $this->postJson('smsCategoryIds', '[]');
       $ids = json_decode($raw, true);
@@ -1104,7 +1182,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCartDarkLogo()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       TRUNKRS_WC_Settings::setCartUseDarkLogo($this->postString('cartUseDarkLogo', '') === 'true');
       status_header(204);
       wp_die();
@@ -1112,7 +1190,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCheckoutDarkLogo()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       TRUNKRS_WC_Settings::setCheckoutUseDarkLogo($this->postString('checkoutUseDarkLogo', '') === 'true');
       status_header(204);
       wp_die();
@@ -1120,7 +1198,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCartTextColor()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $color = sanitize_hex_color($this->postString('cartTextColor')) ?? '#555555';
       TRUNKRS_WC_Settings::setCartTextColor($color);
       status_header(204);
@@ -1129,7 +1207,7 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
 
     public function executeUpdateCheckoutTextColor()
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
       $color = sanitize_hex_color($this->postString('checkoutTextColor')) ?? '#555555';
       TRUNKRS_WC_Settings::setCheckoutTextColor($color);
       status_header(204);
@@ -1157,11 +1235,19 @@ if (!class_exists('TRUNKRS_WC_AdminEndpoints')) {
      */
     public function executeDiagnoseAnnouncement(): void
     {
-      $this->requireAdminNonce();
+      $this->requireSettingsPermission();
 
       $details     = TRUNKRS_WC_Settings::getIntegrationDetails();
       $portalBase  = is_array($details) ? rtrim($details['portalBaseUrl'] ?? '', '/') : '';
       $accessToken = TRUNKRS_WC_Settings::getAccessToken();
+
+      // Same guard as makeRequest(): never send the integration token to a host
+      // that is not an allowed Trunkrs portal, even if one was stored earlier.
+      if (empty($portalBase) || !TRUNKRS_WC_Api::isAllowedPortalUrl($portalBase)) {
+        wp_send_json(['error' => 'Invalid portal URL.'], 400);
+        wp_die();
+        return;
+      }
 
       $url     = $portalBase . '/v1/webhooks';
       $start   = microtime(true);

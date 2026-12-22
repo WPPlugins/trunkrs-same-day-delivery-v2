@@ -21,6 +21,62 @@ if (!class_exists('TRUNKRS_WC_Api')) {
     /** Countries Trunkrs delivers to, and so the only ones timeslots are fetched for. */
     public const TIMESLOT_COUNTRIES = ['NL', 'BE'];
 
+    /**
+     * The only hosts the plugin ever talks to for the portal connection. The
+     * connect form sends the portal URLs, so they are checked against this list
+     * before being stored and again before every request; a store admin cannot
+     * point the integration (and the data and tokens that travel with it) at a
+     * server of their choice. Staging hosts are included for internal testing;
+     * all are Trunkrs-operated.
+     */
+    public const ALLOWED_PORTAL_HOSTS = [
+      'shipping.trunkrs.app',
+      'api.portal.trunkrs.app',
+      'portal.trunkrs.app',
+      'staging.shipping.trunkrs.app',
+      'staging.api.portal.trunkrs.app',
+      'staging.portal.trunkrs.app',
+    ];
+
+    /**
+     * Whether a URL points at an allowed Trunkrs portal host over https.
+     */
+    public static function isAllowedPortalUrl(string $url): bool
+    {
+      $host   = wp_parse_url($url, PHP_URL_HOST);
+      $scheme = wp_parse_url($url, PHP_URL_SCHEME);
+
+      return $scheme === 'https'
+        && is_string($host)
+        && in_array(strtolower($host), self::ALLOWED_PORTAL_HOSTS, true);
+    }
+
+    /**
+     * Whether a URL is a safe place to fetch a label from: an allowed portal
+     * host, or the AWS S3 storage the portal hands back as a signed URL. Used
+     * together with wp_safe_remote_get() so a manipulated response cannot turn
+     * the shop's web server into a fetcher for internal addresses (SSRF).
+     */
+    public static function isAllowedLabelUrl(string $url): bool
+    {
+      $host   = strtolower((string) wp_parse_url($url, PHP_URL_HOST));
+      $scheme = wp_parse_url($url, PHP_URL_SCHEME);
+
+      if ($scheme !== 'https' || $host === '') {
+        return false;
+      }
+
+      if (in_array($host, self::ALLOWED_PORTAL_HOSTS, true)) {
+        return true;
+      }
+
+      // Signed object-storage GET URLs the portal hands back (AWS S3 presigned
+      // links). This is a host allow-list for fetching a label the merchant
+      // requested, not offloading plugin assets to a third party.
+      // phpcs:ignore PluginCheck.CodeAnalysis.Offloading.OffloadedContent -- allow-list check, not asset offloading.
+      return str_ends_with($host, '.amazonaws.com');
+    }
+
     // -------------------------------------------------------------------------
     // HTTP transport
     // -------------------------------------------------------------------------
@@ -39,7 +95,10 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       $portalBase  = is_array($details) ? rtrim($details['portalBaseUrl'] ?? '', '/') : '';
       $accessToken = TRUNKRS_WC_Settings::getAccessToken();
 
-      if (empty($portalBase) || empty($accessToken)) {
+      // Reject a stored portal URL that is not an allowed Trunkrs host. This
+      // also neutralises any value a store admin may have pointed elsewhere on
+      // an older build before the connect form was locked down.
+      if (empty($portalBase) || empty($accessToken) || !self::isAllowedPortalUrl($portalBase)) {
         return null;
       }
 
@@ -288,7 +347,7 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       try {
         $decoded = json_decode($response['body']);
         $signedUrl = $decoded->url ?? null;
-        if (empty($signedUrl)) {
+        if (empty($signedUrl) || !self::isAllowedLabelUrl($signedUrl)) {
           return null;
         }
       } catch (Exception $e) {
@@ -296,21 +355,15 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       }
 
       // Fetch the binary PDF from the signed S3 URL (no auth header needed).
-      $http = new WP_Http();
-      try {
-        $pdfResponse = $http->request($signedUrl, [
-          'method'  => 'GET',
-          'timeout' => 15,
-        ]);
-      } catch (Exception $e) {
+      // wp_safe_remote_get() blocks internal/loopback addresses, so a tampered
+      // response cannot make the server fetch an internal URL.
+      $pdfResponse = wp_safe_remote_get($signedUrl, ['timeout' => 15]);
+
+      if (is_wp_error($pdfResponse) || (int) wp_remote_retrieve_response_code($pdfResponse) !== 200) {
         return null;
       }
 
-      if (is_null($pdfResponse) || is_wp_error($pdfResponse) || (int) $pdfResponse['response']['code'] !== 200) {
-        return null;
-      }
-
-      return $pdfResponse['body'];
+      return wp_remote_retrieve_body($pdfResponse);
     }
 
     /**
@@ -336,11 +389,14 @@ if (!class_exists('TRUNKRS_WC_Api')) {
         $decoded   = json_decode($response['body']);
         $signedUrl = $decoded->url ?? null;
         if (!empty($signedUrl)) {
-          // Fetch binary from signed URL.
-          $http = new WP_Http();
-          $pdfResponse = $http->request($signedUrl, ['method' => 'GET', 'timeout' => 30]);
-          if (!is_null($pdfResponse) && !is_wp_error($pdfResponse) && (int) $pdfResponse['response']['code'] === 200) {
-            return $pdfResponse['body'];
+          if (!self::isAllowedLabelUrl($signedUrl)) {
+            return null;
+          }
+          // Fetch binary from signed URL. wp_safe_remote_get() blocks
+          // internal/loopback addresses (SSRF guard).
+          $pdfResponse = wp_safe_remote_get($signedUrl, ['timeout' => 30]);
+          if (!is_wp_error($pdfResponse) && (int) wp_remote_retrieve_response_code($pdfResponse) === 200) {
+            return wp_remote_retrieve_body($pdfResponse);
           }
           return null;
         }
@@ -550,7 +606,7 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       $portalBaseUrl = is_array($details) ? ($details['portalBaseUrl'] ?? '') : '';
       $accessToken   = TRUNKRS_WC_Settings::getAccessToken();
 
-      if (empty($portalBaseUrl) || empty($accessToken)) {
+      if (empty($portalBaseUrl) || empty($accessToken) || !self::isAllowedPortalUrl($portalBaseUrl)) {
         return $empty;
       }
 
@@ -644,7 +700,10 @@ if (!class_exists('TRUNKRS_WC_Api')) {
      * @param string $callbackUrl The URL Trunkrs should POST events to.
      * @param string $secret      The token sent in the X-API-Token header.
      * @param string $event       V2 event name: onStateUpdate | onCancellation | onCreation
-     * @return array{id:int|null,error:string|null,body:string}
+     * @return array{id:int|null,error:string|null,body:string,code:int} `code` is
+     *         the HTTP status (0 on transport failure); 422 means the portal
+     *         already had a webhook for this event and did NOT replace its token,
+     *         so a caller rotating the secret must delete and recreate it.
      */
     public static function registerWebhookRaw(string $callbackUrl, string $secret, string $event): array
     {
@@ -663,18 +722,19 @@ if (!class_exists('TRUNKRS_WC_Api')) {
       );
 
       if (is_null($response)) {
-        return ['id' => null, 'error' => 'HTTP request failed (null response)', 'body' => ''];
+        return ['id' => null, 'error' => 'HTTP request failed (null response)', 'body' => '', 'code' => 0];
       }
 
       if (is_wp_error($response)) {
-        return ['id' => null, 'error' => $response->get_error_message(), 'body' => ''];
+        return ['id' => null, 'error' => $response->get_error_message(), 'body' => '', 'code' => 0];
       }
 
       $code = (int) $response['response']['code'];
       $body = $response['body'] ?? '';
 
-      // 422 "already exist" — webhook is registered but we lost the ID locally.
-      // Fetch the list to recover the real ID so deletion works later.
+      // 422 "already exist" — the portal already has a webhook for this event and
+      // did NOT replace its token. Recover the real ID so the caller can delete
+      // and recreate it; a rotating caller must not treat this as success.
       if ($code === 422) {
         $decoded = json_decode($body);
         $reason  = $decoded->reason ?? '';
@@ -687,18 +747,70 @@ if (!class_exists('TRUNKRS_WC_Api')) {
               break;
             }
           }
-          return ['id' => $id, 'error' => null, 'body' => $body];
+          return ['id' => $id, 'error' => null, 'body' => $body, 'code' => 422];
         }
       }
 
       if ($code < 200 || $code > 201) {
-        return ['id' => null, 'error' => "HTTP $code", 'body' => $body];
+        return ['id' => null, 'error' => "HTTP $code", 'body' => $body, 'code' => $code];
       }
 
       $decoded = json_decode($body);
       $id      = $decoded->data->id ?? $decoded->id ?? null;
 
-      return ['id' => $id, 'error' => null, 'body' => $body];
+      return ['id' => $id, 'error' => null, 'body' => $body, 'code' => $code];
+    }
+
+    /**
+     * Re-registers the given events onto $newSecret so the portal signs its
+     * inbound calls with it. The portal's register endpoint updates an existing
+     * event's token in place, so this both creates missing webhooks and rotates
+     * existing ones. Returns the new event => id map on full success.
+     *
+     * If any event cannot be registered, the events already moved to $newSecret
+     * are rolled back to $oldSecret and null is returned, so the portal and the
+     * caller's stored secret never end up on different secrets (which would make
+     * the receiver silently reject every inbound webhook). The caller must NOT
+     * adopt $newSecret when this returns null.
+     *
+     * A 422 ("already exists") means the backend refused to replace the token;
+     * it is treated as a failure to rotate (it never happens on the portal,
+     * which updates in place) rather than silently left on the old secret.
+     *
+     * @param string[] $events
+     * @return array<string,int>|null
+     */
+    public static function reRegisterWebhooks(string $callbackUrl, string $newSecret, string $oldSecret, array $events): ?array
+    {
+      $ids     = [];
+      $changed = [];
+
+      foreach ($events as $event) {
+        $result = self::registerWebhookRaw($callbackUrl, $newSecret, (string) $event);
+        $ok = $result['error'] === null
+          && ($result['code'] ?? 0) !== 422
+          && !empty($result['id']);
+
+        if (!$ok) {
+          // Undo the events we already moved, so the portal never ends up holding
+          // a secret the caller will not store. With a previous secret, restore
+          // it; without one (a fresh connect), the events were newly created, so
+          // delete them rather than leave orphans the shop cannot validate.
+          foreach ($changed as $doneEvent) {
+            if ($oldSecret !== '') {
+              self::registerWebhookRaw($callbackUrl, $oldSecret, (string) $doneEvent);
+            } elseif (!empty($ids[(string) $doneEvent])) {
+              self::removeWebhook((int) $ids[(string) $doneEvent]);
+            }
+          }
+          return null;
+        }
+
+        $ids[(string) $event] = $result['id'];
+        $changed[]            = $event;
+      }
+
+      return $ids;
     }
 
     /**

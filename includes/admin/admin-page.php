@@ -35,6 +35,45 @@ if (!class_exists('TRUNKRS_WC_AdminPage')) {
     }
 
     /**
+     * Returns product categories ordered as a tree, with child names indented
+     * under their parent. Category rules apply to subcategories too (a product
+     * in "Alcohol > Wine" matches a rule on "Alcohol"), so the settings
+     * dropdowns show the hierarchy to make that relationship visible.
+     *
+     * @return array<int, array{id:int, name:string}>
+     */
+    private static function buildCategoryTree(): array
+    {
+      $terms = get_terms(['taxonomy' => 'product_cat', 'hide_empty' => false]);
+      if (empty($terms) || is_wp_error($terms)) {
+        return [];
+      }
+
+      // Group term ids by parent so the tree can be walked depth-first.
+      $childrenByParent = [];
+      foreach ($terms as $term) {
+        $childrenByParent[(int) $term->parent][] = $term;
+      }
+
+      $ordered = [];
+      // Two non-breaking spaces per depth keep the indentation in a <select>.
+      $indentUnit = "\xc2\xa0\xc2\xa0";
+
+      $walk = function (int $parentId, int $depth) use (&$walk, &$ordered, $childrenByParent, $indentUnit): void {
+        foreach ($childrenByParent[$parentId] ?? [] as $term) {
+          $ordered[] = [
+            'id'   => (int) $term->term_id,
+            'name' => str_repeat($indentUnit, $depth) . $term->name,
+          ];
+          $walk((int) $term->term_id, $depth + 1);
+        }
+      };
+      $walk(0, 0);
+
+      return $ordered;
+    }
+
+    /**
      * Initial state for the settings app, printed as window.trunkrsAdminConfig
      * by TRUNKRS_WC_AssetLoader.
      */
@@ -42,6 +81,18 @@ if (!class_exists('TRUNKRS_WC_AdminPage')) {
     {
       global $wp_version;
       $theme = wp_get_theme();
+
+      // The admin app builds a "Manage" link from portalFrontendUrl. Drop a
+      // stored value that is not an allowed Trunkrs host, so a stale or planted
+      // URL from an older build cannot render as a link to another site.
+      $details = TRUNKRS_WC_Settings::getIntegrationDetails();
+      if (
+        is_array($details)
+        && !empty($details['portalFrontendUrl'])
+        && !TRUNKRS_WC_Api::isAllowedPortalUrl($details['portalFrontendUrl'])
+      ) {
+        $details['portalFrontendUrl'] = '';
+      }
 
       return [
         'isConfigured' => TRUNKRS_WC_Settings::isConfigured(),
@@ -84,14 +135,11 @@ if (!class_exists('TRUNKRS_WC_AdminPage')) {
         'podCategoryIds'    => TRUNKRS_WC_Settings::getPodCategoryIds(),
         'smsMinOrderTotal'  => TRUNKRS_WC_Settings::getSmsMinOrderTotal(),
         'smsCategoryIds'    => TRUNKRS_WC_Settings::getSmsCategoryIds(),
-        'wcCategories' => array_values(array_map(
-          fn($term) => ['id' => $term->term_id, 'name' => $term->name],
-          get_terms(['taxonomy' => 'product_cat', 'hide_empty' => false]) ?: []
-        )),
+        'wcCategories' => self::buildCategoryTree(),
         'locale' => get_locale(),
-        'nonce' => wp_create_nonce('trunkrs-wc-admin'),
+        'nonce' => wp_create_nonce('trunkrs-wc-settings'),
         'orderRules' => TRUNKRS_WC_Settings::getOrderRuleSet(),
-        'details' => TRUNKRS_WC_Settings::getIntegrationDetails(),
+        'details' => $details,
         'metaBag' => [
           'php_version' => phpversion(),
           'php_extensions' => get_loaded_extensions(),

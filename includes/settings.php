@@ -481,6 +481,26 @@ if (!class_exists('TRUNKRS_WC_Settings')) {
     }
 
     /**
+     * Generates and stores a fresh webhook secret, returning it. Called on
+     * every connect and on upgrade, so a secret that leaked from an earlier
+     * connection no longer validates inbound webhook calls.
+     */
+    public static function rotateWebhookSecret(): string
+    {
+      $secret = bin2hex(random_bytes(32));
+      self::pushOption('webhookSecret', $secret);
+      return $secret;
+    }
+
+    /**
+     * Removes the webhook secret (on disconnect).
+     */
+    public static function clearWebhookSecret(): void
+    {
+      self::pushOption('webhookSecret', '');
+    }
+
+    /**
      * Returns the callback token used for portal callback authentication.
      * Generates and stores one if it doesn't exist yet.
      * @return string
@@ -493,6 +513,35 @@ if (!class_exists('TRUNKRS_WC_Settings')) {
         self::pushOption('callbackToken', $token);
       }
       return $token;
+    }
+
+    /**
+     * Generates and stores a fresh callback token, returning it. Called on
+     * connect so the portal always stores a current token (sent in the connect
+     * request) and a token that leaked from an earlier connection stops working.
+     */
+    public static function rotateCallbackToken(): string
+    {
+      $token = bin2hex(random_bytes(32));
+      self::pushOption('callbackToken', $token);
+      return $token;
+    }
+
+    /**
+     * Stores a specific callback token (used on connect, after the portal has
+     * accepted the registration carrying it).
+     */
+    public static function setCallbackToken(string $token): void
+    {
+      self::pushOption('callbackToken', $token);
+    }
+
+    /**
+     * Removes the callback token (on disconnect).
+     */
+    public static function clearCallbackToken(): void
+    {
+      self::pushOption('callbackToken', '');
     }
 
     /**
